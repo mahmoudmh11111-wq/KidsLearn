@@ -9,7 +9,9 @@ on:
 
 jobs:
   build:
-    runs-on: macos-26
+    # macos-15 has more free machines than macos-26 (the first build waited 15 min and was dropped).
+    runs-on: macos-15
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 

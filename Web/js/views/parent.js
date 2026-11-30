@@ -92,7 +92,7 @@ function videos() {
           h('button', { class: 'btn btn-grey', onclick: load }, '🔄 Refresh')),
         isNative ? h('p', null, 'Tip: you can also copy videos from a computer into ', h('b', null, 'Files › On My iPad › Kids Learn › Videos › Inbox'), ' (or with iTunes File Sharing on Windows), then tap Refresh.') : null,
         h('p', null, `On this iPad: ${plural(keys.size, 'lesson video')} · ${formatBytes(info.videos || 0)} used · ${formatBytes(info.free || 0)} free.`)),
-      unassigned.length ? matchPanel(unassigned, index, load) : null,
+      ...(unassigned.length ? [matchPanel(unassigned, index, load)] : []),
       lessonVideoBrowser(keys, load));
   };
   const pickAndMatch = async (source) => {

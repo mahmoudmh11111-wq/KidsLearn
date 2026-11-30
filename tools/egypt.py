@@ -31,7 +31,7 @@ PLACES = {
     "luxor": ("Luxor", "🏛️", 32.64, 25.69), "aswan": ("Aswan", "⛵", 32.9, 24.09), "abusimbel": ("Abu Simbel", "🗿", 31.61, 22.34),
     "siwa": ("Siwa Oasis", "🌴", 25.52, 29.2), "sharm": ("Sharm El-Sheikh", "🐠", 34.33, 27.91), "hurghada": ("Hurghada", "🏖️", 33.81, 27.26),
     "portsaid": ("Port Said", "🚢", 32.3, 31.26), "suez": ("Suez Canal", "🛳️", 32.55, 30.4), "sinai": ("Mount Sinai", "⛰️", 33.97, 28.54),
-    "nasser": ("Lake Nasser", "💧", 32.3, 23.1), "mediterranean": ("Mediterranean Sea", "🌊", 29.0, 32.25), "redsea": ("Red Sea", "🌊", 35.6, 26.0),
+    "nasser": ("Lake Nasser", "💧", 32.3, 23.1), "mediterranean": ("Mediterranean Sea", "🌊", 29.6, 31.95), "redsea": ("Red Sea", "🌊", 35.6, 26.0),
     "nile": ("River Nile", "🏞️", 31.0, 27.6), "westerndesert": ("Western Desert", "🏜️", 27.5, 26.0),
 }
 
@@ -43,8 +43,9 @@ def map_data():
         "border": path(BORDER) + " Z",
         "rivers": [path(NILE), path(ROSETTA), path(DAMIETTA)],
         "lake": _xy(32.3, 23.1),
-        "places": {k: {"name": n, "e": e, "x": _xy(lon, lat)[0], "y": _xy(lon, lat)[1]} for k, (n, e, lon, lat) in PLACES.items()},
-        "labels": [{"t": "Mediterranean Sea", "x": _xy(28.4, 32.35)[0], "y": _xy(28.4, 32.35)[1]},
+        "places": {k: {"name": n, "e": e, "x": _xy(lon, lat)[0], "y": _xy(lon, lat)[1],
+                       "the": k in ("mediterranean", "redsea", "nile", "westerndesert", "suez", "giza")} for k, (n, e, lon, lat) in PLACES.items()},
+        "labels": [{"t": "Mediterranean Sea", "x": _xy(26.9, 32.25)[0], "y": _xy(26.9, 32.25)[1]},
                    {"t": "Red Sea", "x": _xy(35.7, 25.4)[0], "y": _xy(35.7, 25.4)[1]},
                    {"t": "SUDAN", "x": _xy(30, 21.4)[0], "y": 392}],
         "compass": True,

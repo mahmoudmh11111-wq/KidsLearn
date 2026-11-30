@@ -420,8 +420,9 @@ function findOnMap(ctx, data, target, gamePlaces) {
     const area = ctx.area;
     area.innerHTML = '';
     const place = data.places[target];
-    const prompt = `Where is ${place.name}?`;
-    area.appendChild(h('div', { class: 'prompt' }, h('span', null, `Where is ${place.name}? ${place.e}`), sayBtn(prompt)));
+    const name = (place.the ? 'the ' : '') + place.name;
+    const prompt = `Where is ${name}?`;
+    area.appendChild(h('div', { class: 'prompt' }, h('span', null, `Where is ${name}? ${place.e}`), sayBtn(prompt)));
     autoSay(ctx, prompt);
     const extra = Object.keys(data.places).filter((k) => !gamePlaces.includes(k));
     const howMany = ctx.cfg.age === 3 ? 2 : ctx.cfg.age === 4 ? 3 : 6;
