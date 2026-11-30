@@ -9,8 +9,13 @@ on:
 
 jobs:
   build:
-    # macos-15 has more free machines than macos-26 (the first build waited 15 min and was dropped).
-    runs-on: macos-15
+    # GitHub's Apple-chip Macs are often busy, so the app is built on two kinds of Mac at once;
+    # whichever finishes gives you the IPA (both IPAs are the same app).
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15-intel, macos-15]
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -43,5 +48,5 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: KidsLearn-ipa
+          name: KidsLearn-ipa-${{ matrix.runner }}
           path: KidsLearn.ipa
