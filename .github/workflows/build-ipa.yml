@@ -2,21 +2,31 @@ name: Build KidsLearn IPA
 
 # Builds an UNSIGNED .ipa on a free GitHub macOS machine (same setup as Noter/Hikma).
 # Sideloadly / SideStore signs it with your Apple ID when you install it.
+#
+# Every build is also published as a GitHub Release, so on the iPad you can:
+#   • download the newest IPA:  https://github.com/mahmoudmh11111-wq/KidsLearn/releases/latest/download/KidsLearn.ipa
+#   • or add this SideStore source once and get updates there:
+#       https://github.com/mahmoudmh11111-wq/KidsLearn/releases/latest/download/sidestore-source.json
 on:
   workflow_dispatch:
   push:
     branches: [main]
 
+permissions:
+  contents: write
+
+concurrency:
+  group: build-ipa
+  cancel-in-progress: true
+
 jobs:
   build:
-    # GitHub's Apple-chip Macs are often busy, so the app is built on two kinds of Mac at once;
-    # whichever finishes gives you the IPA (both IPAs are the same app).
-    strategy:
-      fail-fast: false
-      matrix:
-        runner: [macos-15-intel, macos-15]
-    runs-on: ${{ matrix.runner }}
+    # Intel Macs are picked up straight away; GitHub's Apple-chip Macs (macos-15 / macos-26)
+    # were too busy for the first builds and the jobs were dropped after 15 minutes in the queue.
+    runs-on: macos-15-intel
     timeout-minutes: 60
+    env:
+      VERSION: 1.0.${{ github.run_number }}
     steps:
       - uses: actions/checkout@v4
 
@@ -37,6 +47,7 @@ jobs:
           set -o pipefail
           xcodebuild -project KidsLearn.xcodeproj -scheme KidsLearn -configuration Release \
             -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            MARKETING_VERSION=$VERSION CURRENT_PROJECT_VERSION=${{ github.run_number }} \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
 
       - name: Package IPA
@@ -48,5 +59,54 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: KidsLearn-ipa-${{ matrix.runner }}
+          name: KidsLearn-ipa
           path: KidsLearn.ipa
+
+      - name: Make SideStore source
+        run: |
+          SIZE=$(stat -f%z KidsLearn.ipa)
+          TAG=build-${{ github.run_number }}
+          REPO=${{ github.repository }}
+          python3 - "$SIZE" "$TAG" "$REPO" <<'PY'
+          import json, sys, datetime, os
+          size, tag, repo = int(sys.argv[1]), sys.argv[2], sys.argv[3]
+          version = os.environ["VERSION"]
+          source = {
+              "name": "Kids Learn",
+              "identifier": "com.kidslearn.source",
+              "sourceURL": f"https://github.com/{repo}/releases/latest/download/sidestore-source.json",
+              "apps": [{
+                  "name": "Kids Learn",
+                  "bundleIdentifier": "com.kidslearn.app",
+                  "developerName": "Kids Learn",
+                  "subtitle": "Year 1 lessons, games and quizzes for ages 3-6",
+                  "localizedDescription": "Oak National Academy Year 1 lessons with games, unit quizzes and age 3/4/6 modes, plus Geography and History of Egypt.",
+                  "iconURL": f"https://raw.githubusercontent.com/{repo}/main/App/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
+                  "tintColor": "118AB2",
+                  "versions": [{
+                      "version": version,
+                      "buildVersion": tag.split("-")[1],
+                      "date": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
+                      "downloadURL": f"https://github.com/{repo}/releases/download/{tag}/KidsLearn.ipa",
+                      "size": size,
+                      "minOSVersion": "16.0",
+                  }],
+              }],
+              "news": [],
+          }
+          json.dump(source, open("sidestore-source.json", "w"), indent=1)
+          PY
+          cat sidestore-source.json
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: Kids Learn ${{ env.VERSION }}
+          body: |
+            Install KidsLearn.ipa with Sideloadly or SideStore.
+            SideStore source: https://github.com/${{ github.repository }}/releases/latest/download/sidestore-source.json
+          files: |
+            KidsLearn.ipa
+            sidestore-source.json
+          make_latest: true

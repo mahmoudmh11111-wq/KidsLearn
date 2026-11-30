@@ -60,8 +60,14 @@ Settings (voice speed, accent, sounds, lesson order, when unit quizzes open) · 
 
 ## Building the app (GitHub Actions)
 
-Every push to `main` builds an unsigned `KidsLearn.ipa` (Actions tab › latest run › Artifacts).
-Install it with Sideloadly or SideStore like your other apps.
+Every push to `main` builds an unsigned `KidsLearn.ipa` and publishes it as a GitHub Release:
+
+* Newest IPA: <https://github.com/mahmoudmh11111-wq/KidsLearn/releases/latest/download/KidsLearn.ipa>
+* SideStore source (add once, then update from SideStore):
+  `https://github.com/mahmoudmh11111-wq/KidsLearn/releases/latest/download/sidestore-source.json`
+
+Install it with Sideloadly or SideStore like your other apps. Videos and progress stay on the iPad
+when you install a newer build (keep the same bundle ID: `com.kidslearn.app`).
 
 ## Adding more stages later (KG1, KG2, KG3, Year 2…)
 
