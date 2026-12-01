@@ -9,7 +9,17 @@ const DEFAULT_SETTINGS = {
   examUnlock: 'lessons', // 'lessons' = after every lesson in the unit is done, 'always'
   lessonOrder: 'free',   // 'free' or 'inOrder'
   showLessonText: true,  // lets older children read the lesson text
+  captions: 'auto',      // video captions: 'auto' (on for age 6), 'on', 'off'
+  readAlong: 'auto',     // transcript panel beside the video: 'auto' (on for age 6), 'on', 'off'
+  captionSize: 1,        // 0.85 normal, 1 big, 1.3 huge
 };
+
+/** Should this child see captions / the Read along panel? */
+export function videoOptions(age) {
+  const s = state.settings;
+  const pick = (v) => (v === 'on' ? true : v === 'off' ? false : Number(age) >= 6);
+  return { captions: pick(s.captions), readAlong: pick(s.readAlong), captionScale: Number(s.captionSize) || 1 };
+}
 
 export const AVATARS = ['🦁', '🐯', '🐼', '🐨', '🦊', '🐸', '🐵', '🦄', '🐙', '🐳', '🦋', '🐞', '🐢', '🦉', '🐧', '🐰', '🚀', '⚽', '🌟', '🌈'];
 export const COLORS = ['#EF476F', '#118AB2', '#06D6A0', '#FF9F1C', '#7B61FF', '#F3722C', '#43AA8B', '#F15BB5'];

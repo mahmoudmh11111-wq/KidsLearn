@@ -4,6 +4,7 @@ import WebKit
 /// Serves the learning app from the app bundle as kidslearn://app/…
 /// (a real origin, so fetch(), ES modules and localStorage all work — file:// URLs do not).
 ///   kidslearn://app/packs/<file>  → Documents/Packs (content packs added in the Parent Zone)
+///   kidslearn://app/media/<file>  → caption files in Documents/Videos (.vtt / .srt)
 ///   kidslearn://app/<anything>    → the bundled Web folder
 final class AppSchemeHandler: NSObject, WKURLSchemeHandler {
     static let scheme = "kidslearn"
@@ -63,6 +64,11 @@ final class AppSchemeHandler: NSObject, WKURLSchemeHandler {
         if parts.first == "packs", parts.count == 2, Paths.isSafeName(parts[1]) {
             return Paths.packs.appendingPathComponent(parts[1])
         }
+        // Caption files of lesson videos (only captions: the videos themselves play natively).
+        if parts.first == "media", parts.count == 2, Paths.isSafeName(parts[1]) {
+            let file = Paths.videos.appendingPathComponent(parts[1])
+            return Paths.isCaption(file) ? file : nil
+        }
         var file = webRoot
         for part in parts { file.appendPathComponent(part) }
         return file
@@ -83,7 +89,8 @@ final class AppSchemeHandler: NSObject, WKURLSchemeHandler {
         case "m4a": return "audio/mp4"
         case "wav": return "audio/wav"
         case "woff2": return "font/woff2"
-        case "txt": return "text/plain; charset=utf-8"
+        case "txt", "srt": return "text/plain; charset=utf-8"
+        case "vtt": return "text/vtt; charset=utf-8"
         default: return "application/octet-stream"
         }
     }

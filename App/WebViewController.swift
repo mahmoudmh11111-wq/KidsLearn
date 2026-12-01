@@ -15,7 +15,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
     private let fileQueue = DispatchQueue(label: "kidslearn.files", qos: .userInitiated)
 
     /// What the open picker is for, and who is waiting for its result.
-    private enum PickPurpose { case videos, pack, backup }
+    private enum PickPurpose { case videos, folder, pack, backup }
     private var pickPurpose: PickPurpose = .videos
     private var pickReplyID: Int?
 
@@ -119,29 +119,42 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
             reply(id, SpeechService.voiceList())
 
         case "listVideos":
+            // Lesson videos and caption files already placed, plus new files waiting in the Inbox
+            // (or dropped straight into the app's Documents folder).
             fileQueue.async {
-                let videos = self.videoFiles(in: Paths.videos)
-                let rootFiles: [[String: Any]] = self.videoFiles(in: Paths.documents).map { (file: [String: Any]) -> [String: Any] in
-                    var f = file
-                    f["from"] = "root"
-                    return f
-                }
-                let inbox = self.videoFiles(in: Paths.inbox) + rootFiles
-                DispatchQueue.main.async { self.reply(id, ["videos": videos, "inbox": inbox]) }
+                let placed = self.mediaFiles(in: Paths.videos, from: "videos")
+                let inbox = self.mediaFiles(in: Paths.inbox, from: "inbox") + self.mediaFiles(in: Paths.documents, from: "root")
+                let videos = placed.filter { ($0["kind"] as? String) == "video" }
+                let captions = placed.filter { ($0["kind"] as? String) == "captions" }
+                DispatchQueue.main.async { self.reply(id, ["videos": videos, "captions": captions, "inbox": inbox]) }
             }
 
         case "pickVideos":
+            // kind: "video" (videos, plus their caption files), or "captions" (caption files only)
             let source = args["source"] as? String ?? "files"
             let multiple = args["multiple"] as? Bool ?? true
+            let kind = args["kind"] as? String ?? "video"
             pickPurpose = .videos
             pickReplyID = id
             if source == "photos" { presentPhotoPicker(multiple: multiple) }
-            else { presentDocumentPicker(types: [.movie, .video, .mpeg4Movie, .quickTimeMovie], multiple: multiple) }
+            else if kind == "captions" { presentDocumentPicker(types: Self.captionTypes, multiple: multiple) }
+            else { presentDocumentPicker(types: [.movie, .video, .mpeg4Movie, .quickTimeMovie] + Self.captionTypes, multiple: multiple) }
+
+        case "pickFolder":
+            // A whole folder (e.g. "Oak Year 1 Science" from oak_video_downloader.py): every video and
+            // caption file inside it, in all its sub-folders, is copied to the Inbox.
+            pickPurpose = .folder
+            pickReplyID = id
+            let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.folder])
+            picker.allowsMultipleSelection = false
+            picker.delegate = self
+            present(picker, animated: true)
 
         case "assignVideo":
-            // Moves a new video (from the Inbox, the Documents root or the Videos folder) onto a lesson.
+            // Moves a new video or caption file (from the Inbox, the Documents root or the Videos folder)
+            // onto a lesson. A lesson keeps one video and one caption file.
             guard let name = args["name"] as? String, Paths.isSafeName(name),
-                  let key = args["key"] as? String, Paths.isSafeKey(key) else { return fail(id, "Bad video name") }
+                  let key = args["key"] as? String, Paths.isSafeKey(key) else { return fail(id, "Bad file name") }
             let from = args["from"] as? String ?? "inbox"
             fileQueue.async {
                 let dir = from == "root" ? Paths.documents : (from == "videos" ? Paths.videos : Paths.inbox)
@@ -149,7 +162,8 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
                 let ext = source.pathExtension.isEmpty ? "mp4" : source.pathExtension.lowercased()
                 let target = Paths.videos.appendingPathComponent("\(key).\(ext)")
                 do {
-                    self.removeVideos(forKey: key, except: source)
+                    if Paths.isCaption(source) { self.removeCaptions(forKey: key, except: source) }
+                    else { self.removeVideos(forKey: key, except: source) }
                     if source.standardizedFileURL != target.standardizedFileURL {
                         try FileManager.default.moveItem(at: source, to: target)
                     }
@@ -161,9 +175,28 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
 
         case "deleteVideo":
             guard let key = args["key"] as? String, Paths.isSafeKey(key) else { return fail(id, "Bad key") }
+            let captionsOnly = (args["kind"] as? String) == "captions"
             fileQueue.async {
-                self.removeVideos(forKey: key, except: nil)
+                if captionsOnly { self.removeCaptions(forKey: key, except: nil) }
+                else { self.removeVideos(forKey: key, except: nil) }
                 DispatchQueue.main.async { self.reply(id, true) }
+            }
+
+        case "prepareCaptions":
+            // The lesson's caption file name, if it has one. Captions built into the video file are
+            // copied out to <key>.vtt the first time, so they can be shown big and read along.
+            guard let key = args["key"] as? String, Paths.isSafeKey(key) else { return fail(id, "Bad key") }
+            fileQueue.async {
+                var result: Any = NSNull()
+                if let file = self.captionURL(forKey: key) {
+                    result = ["name": file.lastPathComponent, "source": "file"]
+                } else if let video = self.videoURL(forKey: key), let vtt = CaptionTools.extractEmbedded(from: video) {
+                    let target = Paths.videos.appendingPathComponent("\(key).vtt")
+                    if (try? vtt.write(to: target, atomically: true, encoding: .utf8)) != nil {
+                        result = ["name": target.lastPathComponent, "source": "embedded"]
+                    }
+                }
+                DispatchQueue.main.async { self.reply(id, result) }
             }
 
         case "deleteInboxVideo":
@@ -177,7 +210,12 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
             guard let key = args["key"] as? String, Paths.isSafeKey(key),
                   let url = videoURL(forKey: key) else { return fail(id, "Video not found") }
             speech.stop()
-            let player = LessonPlayerController(url: url, key: key)
+            let player = LessonPlayerController(
+                url: url, key: key,
+                cues: Cue.list(from: args["cues"]),
+                captionsOn: args["captions"] as? Bool ?? true,
+                readAlongOn: args["readAlong"] as? Bool ?? false,
+                captionScale: CGFloat((args["captionScale"] as? NSNumber)?.doubleValue ?? 1))
             player.onClose = { [weak self] key, fraction, ended in
                 self?.emit("videoClosed", ["key": key, "fraction": fraction, "ended": ended])
             }
@@ -227,7 +265,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
             fileQueue.async {
                 let values = try? Paths.documents.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
                 let free = values?.volumeAvailableCapacityForImportantUsage ?? 0
-                let used = self.videoFiles(in: Paths.videos).reduce(Int64(0)) { $0 + (($1["size"] as? Int64) ?? 0) }
+                let used = self.mediaFiles(in: Paths.videos, from: "videos").reduce(Int64(0)) { $0 + (($1["size"] as? Int64) ?? 0) }
                 DispatchQueue.main.async { self.reply(id, ["free": free, "videos": used]) }
             }
 
@@ -238,15 +276,37 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
 
     // MARK: - Videos
 
-    private func videoFiles(in dir: URL) -> [[String: Any]] {
+    static let captionTypes: [UTType] = ["vtt", "srt"].compactMap { UTType(filenameExtension: $0) }
+
+    /// Video and caption files directly inside `dir`: [{name, size, from, kind: "video" | "captions"}].
+    private func mediaFiles(in dir: URL, from: String) -> [[String: Any]] {
         let fm = FileManager.default
         let names = (try? fm.contentsOfDirectory(atPath: dir.path)) ?? []
         return names.compactMap { name in
             let url = dir.appendingPathComponent(name)
             var isDir: ObjCBool = false
             guard fm.fileExists(atPath: url.path, isDirectory: &isDir), !isDir.boolValue,
-                  Paths.videoExtensions.contains(url.pathExtension.lowercased()) else { return nil }
-            return ["name": name, "size": Paths.fileSize(url), "from": dir == Paths.videos ? "videos" : "inbox"]
+                  Paths.mediaExtensions.contains(url.pathExtension.lowercased()) else { return nil }
+            let kind = Paths.isCaption(url) ? "captions" : "video"
+            return ["name": name, "size": Paths.fileSize(url), "from": from, "kind": kind]
+        }
+    }
+
+    private func captionURL(forKey key: String) -> URL? {
+        let fm = FileManager.default
+        for ext in ["vtt", "srt"] {
+            let url = Paths.videos.appendingPathComponent("\(key).\(ext)")
+            if fm.fileExists(atPath: url.path) { return url }
+        }
+        return nil
+    }
+
+    private func removeCaptions(forKey key: String, except keep: URL?) {
+        let fm = FileManager.default
+        for ext in Paths.captionExtensions {
+            let url = Paths.videos.appendingPathComponent("\(key).\(ext)")
+            if let keep, url.standardizedFileURL == keep.standardizedFileURL { continue }
+            if fm.fileExists(atPath: url.path) { try? fm.removeItem(at: url) }
         }
     }
 
@@ -274,20 +334,57 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         for url in urls {
             let scoped = securityScoped && url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-            let name = Paths.isSafeName(url.lastPathComponent) ? url.lastPathComponent : "video.mp4"
-            let target = Paths.uniqueURL(in: Paths.inbox, name: name)
-            do {
-                // Picked copies live in our tmp folder and can be moved; anything else is copied.
-                if url.path.hasPrefix(FileManager.default.temporaryDirectory.path) || url.path.contains("-Inbox/") {
-                    try FileManager.default.moveItem(at: url, to: target)
-                } else {
-                    try FileManager.default.copyItem(at: url, to: target)
+            if let file = importFile(url) { added.append(file) }
+        }
+        return added
+    }
+
+    /// Copies (or moves, for picker copies) one file into the Inbox.
+    private func importFile(_ url: URL) -> [String: Any]? {
+        let name = Paths.isSafeName(url.lastPathComponent) ? url.lastPathComponent : "video.mp4"
+        let target = Paths.uniqueURL(in: Paths.inbox, name: name)
+        do {
+            // Picked copies live in our tmp folder and can be moved; anything else is copied.
+            if url.path.hasPrefix(FileManager.default.temporaryDirectory.path) || url.path.contains("-Inbox/") {
+                try FileManager.default.moveItem(at: url, to: target)
+            } else {
+                // The coordinator downloads iCloud Drive files that are not on the iPad yet.
+                var coordinatorError: NSError?
+                var copyError: Error?
+                NSFileCoordinator().coordinate(readingItemAt: url, options: [], error: &coordinatorError) { readable in
+                    do { try FileManager.default.copyItem(at: readable, to: target) } catch { copyError = error }
                 }
-                added.append(["name": target.lastPathComponent, "size": Paths.fileSize(target), "from": "inbox"])
-            } catch {
-                NSLog("KidsLearn: could not import \(url.lastPathComponent): \(error)")
+                if let error = (coordinatorError as Error?) ?? copyError { throw error }
+            }
+            let kind = Paths.isCaption(target) ? "captions" : "video"
+            return ["name": target.lastPathComponent, "size": Paths.fileSize(target), "from": "inbox", "kind": kind]
+        } catch {
+            NSLog("KidsLearn: could not import \(url.lastPathComponent): \(error)")
+            return nil
+        }
+    }
+
+    /// Every video and caption file inside a picked folder and its sub-folders.
+    private func importFolder(_ folder: URL, progress: @escaping (Int, Int) -> Void) -> [[String: Any]] {
+        let scoped = folder.startAccessingSecurityScopedResource()
+        defer { if scoped { folder.stopAccessingSecurityScopedResource() } }
+        var files: [URL] = []
+        var coordinatorError: NSError?
+        NSFileCoordinator().coordinate(readingItemAt: folder, options: [], error: &coordinatorError) { readable in
+            let walker = FileManager.default.enumerator(at: readable, includingPropertiesForKeys: [.isRegularFileKey],
+                                                        options: [.skipsHiddenFiles, .skipsPackageDescendants])
+            while let url = walker?.nextObject() as? URL {
+                if Paths.mediaExtensions.contains(url.pathExtension.lowercased()) { files.append(url) }
             }
         }
+        // Captions first: they are small, so the matching screen fills quickly.
+        files.sort { (Paths.isCaption($0) ? 0 : 1, $0.path) < (Paths.isCaption($1) ? 0 : 1, $1.path) }
+        var added: [[String: Any]] = []
+        for (i, url) in files.enumerated() {
+            progress(i, files.count)
+            if let file = importFile(url) { added.append(file) }
+        }
+        progress(files.count, files.count)
         return added
     }
 
@@ -338,6 +435,14 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
                 let added = self.copyToInbox(urls, securityScoped: true)
                 DispatchQueue.main.async { self.reply(id, added) }
             }
+        case .folder:
+            guard let folder = urls.first else { return reply(id, [Any]()) }
+            fileQueue.async {
+                let added = self.importFolder(folder) { done, total in
+                    DispatchQueue.main.async { self.emit("importProgress", ["done": done, "total": total]) }
+                }
+                DispatchQueue.main.async { self.reply(id, added) }
+            }
         case .pack:
             guard let url = urls.first else { return reply(id, NSNull()) }
             fileQueue.async {
@@ -359,7 +464,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
 
     func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
         if let id = pickReplyID {
-            if pickPurpose == .videos { reply(id, [Any]()) } else { reply(id, NSNull()) }
+            if pickPurpose == .videos || pickPurpose == .folder { reply(id, [Any]()) } else { reply(id, NSNull()) }
         }
         pickReplyID = nil
     }
@@ -388,7 +493,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
                 let target = Paths.uniqueURL(in: Paths.inbox, name: name)
                 if (try? FileManager.default.copyItem(at: url, to: target)) != nil {
                     lock.lock()
-                    added.append(["name": target.lastPathComponent, "size": Paths.fileSize(target), "from": "inbox"])
+                    added.append(["name": target.lastPathComponent, "size": Paths.fileSize(target), "from": "inbox", "kind": "video"])
                     lock.unlock()
                 }
             }

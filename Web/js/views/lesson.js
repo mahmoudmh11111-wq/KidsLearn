@@ -8,7 +8,7 @@ import { screen, sayBtn, stars, modal, toast, celebrate, emojiOrImage } from '..
 import { speak, speakAll, stopSpeaking } from '../speech.js';
 import { sfx } from '../sfx.js';
 import { call, on } from '../bridge.js';
-import { videoKeys } from '../videos.js';
+import { videoKeys, captionKeys, openVideo } from '../videos.js';
 import { canPlay, openGame } from '../games/index.js';
 import { suitable, friendliness, keywordQuestions } from '../games/common.js';
 import { parentGate, lessonNotes, addVideoForLesson } from './parent.js';
@@ -47,12 +47,14 @@ async function lessonHome(ctx, justCompleted) {
   const { lesson, subject, key, cfg } = ctx;
   const rec = store.lessonState(key) || {};
   const hasVideo = (await videoKeys()).has(key);
+  const hasCaptions = (await captionKeys()).has(key);
   const games = playableGames(ctx);
   const played = games.filter(({ i }) => rec.games && rec.games[i] != null).length;
   const steps = [];
 
   if (hasVideo) {
-    steps.push(step('🎬', 'Watch', rec.video >= 0.6 ? 'Watched!' : 'Lesson video', rec.video >= 0.6, () => playVideo(ctx)));
+    const sub = (rec.video >= 0.6 ? 'Watched!' : 'Lesson video') + (hasCaptions ? ' · CC' : '');
+    steps.push(step('🎬', 'Watch', sub, rec.video >= 0.6, () => playVideo(ctx)));
   }
   if (lesson.story && lesson.story.length) {
     steps.push(step('📖', 'Story', 'Listen and read', rec.video >= 0.6 && !hasVideo, () => go(ctx.base + '/story')));
@@ -94,7 +96,7 @@ function step(icon, name, sub, done, onClick, disabled, extra) {
     h('span', { class: 'step-icon' }, icon), h('span', { class: 'step-name' }, name), sub ? h('span', { class: 'step-sub' }, sub) : null, extra || null);
 }
 
-function playVideo(ctx) {
+async function playVideo(ctx) {
   stopSpeaking();
   if (videoListenerOff) videoListenerOff();
   videoListenerOff = on('videoClosed', ({ key, fraction }) => {
@@ -105,7 +107,7 @@ function playVideo(ctx) {
     if (fraction >= 0.6) { sfx.star(); toast('🎬 Great watching!'); }
     if (location.hash === ctx.base) go(ctx.base);
   });
-  call('playVideo', { key: ctx.key, title: ctx.lesson.title }).catch((e) => toast('Could not play the video: ' + e.message));
+  openVideo(ctx.key, ctx.lesson.title).catch((e) => toast('Could not play the video: ' + e.message));
 }
 
 function noVideo(ctx) {

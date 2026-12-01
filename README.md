@@ -39,24 +39,42 @@ stars and a certificate.
 | Reading games (typing, sentences) | — | — | ✓ |
 | Unit quiz | 5 questions | 8 questions | 12 questions |
 
-## Videos
+## Videos and captions
 
-Oak's videos can't be streamed from inside an app, so you add the files you downloaded:
+Oak's videos can't be streamed from inside an app, so you add the files you downloaded —
+together with their caption files (`.vtt` or `.srt`):
 
-* **Parent Zone › Videos › From Files / From Photos** — choose one or many videos. Files named like the
-  lesson (e.g. `Naming_mammals_Oak_National_Academy.mp4`) are matched to the right lesson
-  automatically; you can change any match before saving.
-* Or copy videos into **Files › On My iPad › Kids Learn › Videos › Inbox** (or with iTunes File
-  Sharing from a Windows PC), then tap **Refresh** in Parent Zone › Videos.
-* Each lesson also has its own **Add / Replace** button.
+* **Parent Zone › Videos › 🗂️ A whole folder** — pick a folder such as `Oak Year 1 Science`
+  (as made by `oak_video_downloader.py`). Every video and caption file inside is imported.
+* **📁 Videos + captions** — choose any mix of video and caption files. **🖼️ From Photos** for
+  videos saved in Photos.
+* Files named like the lesson (`02 - Naming mammals.mp4` + `02 - Naming mammals.vtt`, or
+  `Naming_mammals_Oak_National_Academy.mp4`) are matched to the right lesson automatically;
+  you can change any match before saving. A lesson keeps one video and one caption file.
+* Or copy files into **Files › On My iPad › Kids Learn › Videos › Inbox** (or with iTunes File
+  Sharing from a Windows PC), then tap **Refresh**.
+* Each lesson also has its own **Add / Replace video** and **Add / Replace CC** buttons.
 
-Videos are kept in the app's own folder, so they stay when you install a new version of the app.
+When a lesson video plays:
+
+* **Captions** are shown in large, rounded letters over the video. If there is no caption file
+  but the video has captions built in (some Oak downloads do), they are found and used
+  automatically.
+* **Read along** shows the whole transcript beside the video; the line being spoken lights up,
+  and tapping a line jumps the video there.
+* Both can be switched on/off with the buttons at the top of the player. Their defaults are in
+  **Parent Zone › Settings › Lesson videos**: *Auto* = on for age 6, off for ages 3 and 4
+  (Always / Never also available), plus caption size.
+* The video remembers where the child stopped.
+
+Lessons with captions show **Lesson video · CC** on the Watch step. Videos and captions are
+kept in the app's own folder, so they stay when you install a new version of the app.
 
 ## Parent Zone
 
-Opened with a grown-ups question (multiplication). Videos · Children · Progress report ·
+Opened with a grown-ups question (multiplication). Videos and captions · Children · Progress report ·
 Lesson notes (key points, words, misconceptions, teacher tips, full video transcripts, quiz answers) ·
-Settings (voice speed, accent, sounds, lesson order, when unit quizzes open) · Content packs · Backup.
+Settings (voice speed, accent, sounds, lesson order, when unit quizzes open, captions, read along, caption size) · Content packs · Backup.
 
 ## Building the app (GitHub Actions)
 

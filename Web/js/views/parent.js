@@ -8,8 +8,9 @@ import { ageGroup } from '../age.js';
 import { screen, modal, toast, busy, confirmBox, progressBar, stars } from '../ui.js';
 import { speak, stopSpeaking } from '../speech.js';
 import { sfx } from '../sfx.js';
-import { call, isNative, readPack } from '../bridge.js';
-import { videoKeys, forgetVideos, lessonIndex, matchFile } from '../videos.js';
+import { call, on, isNative, readPack } from '../bridge.js';
+import { isCaptionFile } from '../captions.js';
+import { videoKeys, captionKeys, forgetVideos, lessonIndex, matchFile, openVideo } from '../videos.js';
 import { editProfile, unitProgress, subjectProgress } from './kid.js';
 
 let unlockedUntil = 0;
@@ -68,7 +69,9 @@ function menu() {
     getPackErrors().length ? h('div', { class: 'panel' }, h('h2', null, '⚠️ Content pack problems'), getPackErrors().map((e) => h('p', null, `${e.name}: ${e.error}`))) : null);
 }
 
-// ---- videos ------------------------------------------------------------------------
+// ---- videos and captions ---------------------------------------------------------------
+const stripExt = (name) => name.replace(/\.[^.]+$/, '');
+
 function videos() {
   const wrap = h('div');
   const load = async () => {
@@ -77,31 +80,42 @@ function videos() {
     try { list = await call('listVideos'); } catch (e) { wrap.replaceChildren(h('div', { class: 'panel' }, h('p', null, 'Could not read videos: ' + e.message))); return; }
     forgetVideos();
     const keys = await videoKeys(true);
+    const ccKeys = await captionKeys();
     const index = lessonIndex();
     const byKey = new Map(index.map((x) => [x.key, x]));
-    const unassigned = [...(list.inbox || []), ...(list.videos || []).filter((v) => !byKey.has(v.name.replace(/\.[^.]+$/, '')))];
+    const placedElsewhere = [...(list.videos || []), ...(list.captions || [])].filter((v) => !byKey.has(stripExt(v.name)));
+    const unassigned = [...(list.inbox || []), ...placedElsewhere];
     let info = {};
     try { info = await call('storageInfo'); } catch {}
+    let withCC = 0;
+    for (const k of keys) if (ccKeys.has(k)) withCC++;
     wrap.replaceChildren(
       h('div', { class: 'panel' },
-        h('h2', null, '➕ Add videos'),
-        h('p', null, 'Choose one or many videos. Files named like the lesson (for example "Naming_mammals_Oak_National_Academy.mp4") are matched to the right lesson automatically.'),
+        h('h2', null, '➕ Add videos and captions'),
+        h('p', null, 'Choose videos and their caption files (.vtt or .srt) together — or a whole folder, like "Oak Year 1 Science" made by oak_video_downloader.py. Files named like the lesson ("01 - Naming mammals.mp4" + "01 - Naming mammals.vtt") are matched to the right lesson automatically.'),
         h('div', { class: 'row' },
-          h('button', { class: 'btn btn-blue', onclick: () => pickAndMatch('files') }, '📁 From Files'),
-          isNative ? h('button', { class: 'btn btn-purple', onclick: () => pickAndMatch('photos') }, '🖼️ From Photos') : null,
+          h('button', { class: 'btn btn-blue', onclick: () => pick('pickVideos', { source: 'files', multiple: true }) }, '📁 Videos + captions'),
+          h('button', { class: 'btn btn-green', onclick: () => pick('pickFolder', {}) }, '🗂️ A whole folder'),
+          isNative ? h('button', { class: 'btn btn-purple', onclick: () => pick('pickVideos', { source: 'photos', multiple: true }) }, '🖼️ From Photos') : null,
           h('button', { class: 'btn btn-grey', onclick: load }, '🔄 Refresh')),
-        isNative ? h('p', null, 'Tip: you can also copy videos from a computer into ', h('b', null, 'Files › On My iPad › Kids Learn › Videos › Inbox'), ' (or with iTunes File Sharing on Windows), then tap Refresh.') : null,
-        h('p', null, `On this iPad: ${plural(keys.size, 'lesson video')} · ${formatBytes(info.videos || 0)} used · ${formatBytes(info.free || 0)} free.`)),
+        isNative ? h('p', null, 'Tip: you can also copy files from a computer into ', h('b', null, 'Files › On My iPad › Kids Learn › Videos › Inbox'), ' (or with iTunes File Sharing on Windows), then tap Refresh.') : null,
+        h('p', null, `On this iPad: ${plural(keys.size, 'lesson video')}, ${withCC} with captions · ${formatBytes(info.videos || 0)} used · ${formatBytes(info.free || 0)} free.`),
+        h('p', null, 'Captions built into a video file are found and used automatically the first time it plays.')),
       ...(unassigned.length ? [matchPanel(unassigned, index, load)] : []),
-      lessonVideoBrowser(keys, load));
+      lessonVideoBrowser(keys, ccKeys, load));
   };
-  const pickAndMatch = async (source) => {
-    const done = busy('Choose your videos…');
+  const pick = async (cmd, args) => {
+    const done = busy(cmd === 'pickFolder' ? 'Choose the folder…' : 'Choose your files…');
+    const off = on('importProgress', ({ done: n, total }) => done(`Copying files… ${n} of ${total}`));
     try {
-      const added = await call('pickVideos', { source, multiple: true });
-      done();
-      if (added && added.length) toast(`📥 ${plural(added.length, 'video')} added`);
-    } catch (e) { done(); toast('Could not add videos: ' + e.message); }
+      const added = await call(cmd, args);
+      if (added && added.length) {
+        const cc = added.filter((f) => f.kind === 'captions').length;
+        toast(`📥 ${plural(added.length - cc, 'video')} and ${plural(cc, 'caption file')} added`);
+      }
+    } catch (e) { toast('Could not add the files: ' + e.message); }
+    off();
+    done();
     load();
   };
   load();
@@ -120,43 +134,64 @@ function lessonOptions(index, selected) {
 }
 
 function matchPanel(files, index, reload) {
-  const rows = files.map((f) => {
-    const m = matchFile(f.name, index);
-    const sel = lessonOptions(index, m ? m.lesson.key : '');
-    return { f, sel, m };
-  });
+  const matches = files.map((f) => ({ f, m: matchFile(f.name, index) }));
+  // A title shared by two subjects: pick the subject most of the other files in this batch belong to.
+  const votes = {};
+  for (const { m } of matches) if (m && m.sure) votes[m.lesson.subject] = (votes[m.lesson.subject] || 0) + 1;
+  for (const x of matches) {
+    if (x.m && x.m.options) {
+      x.m.lesson = [...x.m.options].sort((a, b) => (votes[b.subject] || 0) - (votes[a.subject] || 0))[0];
+      x.m.sure = (votes[x.m.lesson.subject] || 0) > 0;
+    }
+  }
+  // Videos first, each followed by its caption file.
+  const order = (x) => (x.m ? '0' : '1') + x.f.name.replace(/\.[^.]+$/, '').toLowerCase() + (isCaptionFile(x.f.name) ? '\u0001' : '\u0000');
+  matches.sort((a, b) => order(a).localeCompare(order(b), undefined, { numeric: true }));
+  const rows = matches.map(({ f, m }) => ({ f, m, sel: lessonOptions(index, m ? m.lesson.key : '') }));
   const save = async () => {
     const todo = rows.filter((r) => r.sel.value);
-    if (!todo.length) { toast('Choose a lesson for at least one video'); return; }
-    const done = busy('Saving videos…');
-    let ok = 0;
-    for (const r of todo) {
-      try { await call('assignVideo', { name: r.f.name, from: r.f.from || 'inbox', key: r.sel.value }); ok++; } catch (e) { toast(`${r.f.name}: ${e.message}`); }
+    if (!todo.length) { toast('Choose a lesson for at least one file'); return; }
+    const done = busy('Saving…');
+    let vids = 0, ccs = 0;
+    for (const [i, r] of todo.entries()) {
+      done(`Saving ${i + 1} of ${todo.length}…`);
+      try {
+        await call('assignVideo', { name: r.f.name, from: r.f.from || 'inbox', key: r.sel.value });
+        if (isCaptionFile(r.f.name)) ccs++; else vids++;
+      } catch (e) { toast(`${r.f.name}: ${e.message}`); }
     }
     done();
-    toast(`✅ ${plural(ok, 'video')} added to lessons`);
+    toast(`✅ ${plural(vids, 'video')} and ${plural(ccs, 'caption file')} added to lessons`);
     forgetVideos();
     reload();
   };
+  const saveBtn = () => h('button', { class: 'btn btn-green', onclick: save }, `💾 Save all matches`);
   return h('div', { class: 'panel' },
-    h('h2', null, `🧩 Match new videos (${files.length})`),
-    h('p', null, 'Check each video goes with the right lesson, then press Save.'),
+    h('h2', null, `🧩 Match new files (${files.length})`),
+    h('p', null, 'Check each file goes with the right lesson, then press Save. A lesson keeps one video and one caption file.'),
+    files.length > 6 ? h('div', { class: 'row', style: { marginBottom: '10px' } }, saveBtn()) : null,
     h('div', { class: 'list' }, rows.map(({ f, sel, m }) => h('div', { class: 'list-row match-row' },
+      h('span', { class: 'badge ' + (isCaptionFile(f.name) ? 'warn' : '') }, isCaptionFile(f.name) ? 'CC' : '🎬'),
       h('div', { class: 'lr-main' }, h('b', null, f.name), h('span', null, formatBytes(f.size)), sel),
       m ? h('span', { class: 'badge ' + (m.sure ? 'ok' : 'warn') }, m.sure ? 'Matched' : 'Check') : h('span', { class: 'badge bad' }, 'No match'),
       h('button', { class: 'btn btn-grey btn-small', onclick: async () => {
         if (await confirmBox(`Delete "${f.name}"?`, 'Delete')) { await call('deleteInboxVideo', { name: f.name, from: f.from }); reload(); }
       } }, '🗑️')))),
-    h('div', { class: 'row', style: { marginTop: '14px' } }, h('button', { class: 'btn btn-green', onclick: save }, '💾 Save matches')));
+    h('div', { class: 'row', style: { marginTop: '14px' } }, saveBtn()));
 }
 
-function lessonVideoBrowser(keys, reload) {
-  const panel = h('div', { class: 'panel' }, h('h2', null, '📚 Videos by lesson'));
+function lessonVideoBrowser(keys, ccKeys, reload) {
+  const panel = h('div', { class: 'panel' }, h('h2', null, '📚 Videos and captions by lesson'));
   for (const st of stages()) {
     for (const sub of st.subjects) {
-      let have = 0, total = 0;
-      for (const u of sub.units) for (const l of u.lessons) { total++; if (keys.has(lessonKey(st.id, sub.id, u.id, l.id))) have++; }
-      const details = h('details', { class: 'parent-details' }, h('summary', null, `${sub.emoji} ${st.title} ${sub.title} — ${have}/${total} videos`));
+      let have = 0, total = 0, cc = 0;
+      for (const u of sub.units) for (const l of u.lessons) {
+        const k = lessonKey(st.id, sub.id, u.id, l.id);
+        total++;
+        if (keys.has(k)) have++;
+        if (ccKeys.has(k)) cc++;
+      }
+      const details = h('details', { class: 'parent-details' }, h('summary', null, `${sub.emoji} ${st.title} ${sub.title} — ${have}/${total} videos · ${cc} captions`));
       details.addEventListener('toggle', () => {
         if (!details.open || details.dataset.built) return;
         details.dataset.built = '1';
@@ -165,14 +200,16 @@ function lessonVideoBrowser(keys, reload) {
           details.appendChild(h('div', { class: 'list' }, u.lessons.map((l) => {
             const key = lessonKey(st.id, sub.id, u.id, l.id);
             const has = keys.has(key);
+            const hasCC = ccKeys.has(key);
+            const note = has ? (hasCC ? 'Video with captions' : 'Video added (no caption file yet)') : (l.video ? 'Oak video available — add your downloaded copy' : 'No Oak video (you can add your own)');
             return h('div', { class: 'list-row' },
-              h('div', { class: 'lr-main' }, h('b', null, `${l.emoji || ''} ${l.title}`), h('span', null, has ? 'Video added' : (l.video ? 'Oak video available online — add your downloaded copy' : 'No Oak video (you can add your own)'))),
-              h('span', { class: 'badge ' + (has ? 'ok' : '') }, has ? '✓' : '—'),
-              has ? h('button', { class: 'btn btn-blue btn-small', onclick: () => call('playVideo', { key, title: l.title }) }, '▶') : null,
-              h('button', { class: 'btn btn-grey btn-small', onclick: () => addVideoForLesson(key, reload) }, has ? 'Replace' : 'Add'),
-              has ? h('button', { class: 'btn btn-grey btn-small', onclick: async () => {
-                if (await confirmBox(`Remove the video from "${l.title}"?`, 'Remove')) { await call('deleteVideo', { key }); forgetVideos(); reload(); }
-              } }, '🗑️') : null);
+              h('div', { class: 'lr-main' }, h('b', null, `${l.emoji || ''} ${l.title}`), h('span', null, note)),
+              h('span', { class: 'badge ' + (has ? 'ok' : '') }, has ? '🎬 ✓' : '🎬 —'),
+              h('span', { class: 'badge ' + (hasCC ? 'ok' : '') }, hasCC ? 'CC ✓' : 'CC —'),
+              has ? h('button', { class: 'btn btn-blue btn-small', onclick: () => openVideo(key, l.title).catch((e) => toast(e.message)) }, '▶') : null,
+              h('button', { class: 'btn btn-grey btn-small', onclick: () => addVideoForLesson(key, reload) }, has ? 'Replace video' : 'Add video'),
+              h('button', { class: 'btn btn-grey btn-small', onclick: () => addCaptionsForLesson(key, reload) }, hasCC ? 'Replace CC' : 'Add CC'),
+              has || hasCC ? h('button', { class: 'btn btn-grey btn-small', onclick: () => removeFromLesson(key, l.title, has, hasCC, reload) }, '🗑️') : null);
           })));
         }
       });
@@ -182,29 +219,62 @@ function lessonVideoBrowser(keys, reload) {
   return panel;
 }
 
+function removeFromLesson(key, title, has, hasCC, reload) {
+  const remove = (kind) => async () => {
+    await call('deleteVideo', { key, kind });
+    forgetVideos();
+    reload();
+  };
+  modal({
+    title: `Remove from "${title}"`, body: h('p', null, 'What do you want to remove?'),
+    actions: [
+      { label: 'Cancel', cls: 'btn-grey' },
+      ...(has ? [{ label: '🎬 The video', cls: 'btn-pink', onClick: remove('video') }] : []),
+      ...(hasCC ? [{ label: 'CC The captions', cls: 'btn-pink', onClick: remove('captions') }] : []),
+    ],
+  });
+}
+
 /** Picks one video and puts it straight onto one lesson. */
 export async function addVideoForLesson(key, after) {
   const choose = (source) => async () => {
     const done = busy('Adding video…');
     try {
-      const added = await call('pickVideos', { source, multiple: false });
-      if (added && added.length) {
-        await call('assignVideo', { name: added[0].name, from: added[0].from || 'inbox', key });
-        forgetVideos();
-        toast('✅ Video added');
-      }
+      const added = await call('pickVideos', { source, multiple: true });
+      // A video picked together with its caption file: both go onto the lesson.
+      const video = (added || []).find((f) => f.kind !== 'captions');
+      const cc = (added || []).find((f) => f.kind === 'captions');
+      for (const f of [video, cc].filter(Boolean)) await call('assignVideo', { name: f.name, from: f.from || 'inbox', key });
+      for (const f of (added || []).filter((x) => x !== video && x !== cc)) await call('deleteInboxVideo', { name: f.name, from: f.from || 'inbox' });
+      if (video || cc) { forgetVideos(); toast(video && cc ? '✅ Video and captions added' : video ? '✅ Video added' : '✅ Captions added'); }
     } catch (e) { toast('Could not add the video: ' + e.message); }
     done();
     after && after();
   };
   modal({
-    title: '🎬 Add a video', body: h('p', null, 'Where is the video?'),
+    title: '🎬 Add a video', body: h('p', null, 'Where is the video? (In Files you can pick the video and its .vtt caption file together.)'),
     actions: [
       { label: 'Cancel', cls: 'btn-grey' },
       { label: '📁 Files', cls: 'btn-blue', onClick: choose('files') },
       ...(isNative ? [{ label: '🖼️ Photos', cls: 'btn-purple', onClick: choose('photos') }] : []),
     ],
   });
+}
+
+/** Picks one .vtt/.srt caption file for one lesson. */
+export async function addCaptionsForLesson(key, after) {
+  const done = busy('Choose the caption file…');
+  try {
+    const added = await call('pickVideos', { source: 'files', multiple: false, kind: 'captions' });
+    const cc = (added || []).find((f) => f.kind === 'captions');
+    if (cc) {
+      await call('assignVideo', { name: cc.name, from: cc.from || 'inbox', key });
+      forgetVideos();
+      toast('✅ Captions added');
+    }
+  } catch (e) { toast('Could not add the captions: ' + e.message); }
+  done();
+  after && after();
 }
 
 // ---- children --------------------------------------------------------------------------
@@ -354,6 +424,11 @@ function settingsView() {
     h('div', { class: 'field' }, h('label', null, '🔔 Game sounds'), seg('sounds', [[true, 'On'], [false, 'Off']])),
     h('div', { class: 'field' }, h('label', null, '🔢 Lesson order'), seg('lessonOrder', [['free', 'Any lesson'], ['inOrder', 'One after another']])),
     h('div', { class: 'field' }, h('label', null, '🏆 Unit quiz opens'), seg('examUnlock', [['lessons', 'After all lessons'], ['always', 'Any time']])),
+    h('h3', null, '🎬 Lesson videos'),
+    h('div', { class: 'field' }, h('label', null, 'CC Captions on the video'), seg('captions', [['auto', 'Auto (age 6)'], ['on', 'Always'], ['off', 'Never']])),
+    h('div', { class: 'field' }, h('label', null, '📖 Read along (transcript beside the video)'), seg('readAlong', [['auto', 'Auto (age 6)'], ['on', 'Always'], ['off', 'Never']])),
+    h('div', { class: 'field' }, h('label', null, '🔠 Caption size'), seg('captionSize', [[0.85, 'Normal'], [1, 'Big'], [1.3, 'Huge']])),
+    h('p', null, 'Children can also switch captions and Read along on or off with the buttons at the top of the video. Captions need a .vtt or .srt file for the lesson, or captions built into the video file.'),
     h('p', null, `Version ${(window.__NATIVE__ && window.__NATIVE__.version) || 'web'} · ${isNative ? 'iPad app' : 'web browser'}`));
 }
 

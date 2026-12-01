@@ -48,6 +48,11 @@ enum Paths {
     static let stateBackup = documents.appendingPathComponent("progress-backup.json")
 
     static let videoExtensions: Set<String> = ["mp4", "m4v", "mov", "3gp", "avi", "mkv"]
+    /// Caption / subtitle files (WebVTT and SubRip), e.g. from oak_video_downloader.py.
+    static let captionExtensions: Set<String> = ["vtt", "srt"]
+    static let mediaExtensions: Set<String> = videoExtensions.union(captionExtensions)
+
+    static func isCaption(_ url: URL) -> Bool { captionExtensions.contains(url.pathExtension.lowercased()) }
 
     static func prepare() {
         let fm = FileManager.default
@@ -60,11 +65,11 @@ enum Paths {
             let text = """
             Kids Learn videos
             -----------------
-            Put new lesson videos in the "Inbox" folder (from the Files app, or from a PC with
-            iTunes/Apple Devices File Sharing), then open Kids Learn > Parent Zone > Videos and tap
-            "Match videos". Files named like the lesson (for example
-            "Naming_mammals_Oak_National_Academy.mp4") are matched automatically.
-            Matched videos are renamed and kept here.
+            Put new lesson videos and their caption files (.vtt or .srt) in the "Inbox" folder
+            (from the Files app, or from a PC with iTunes/Apple Devices File Sharing), then open
+            Kids Learn > Parent Zone > Videos and tap Refresh. Files named like the lesson (for
+            example "01 - Naming mammals.mp4" and "01 - Naming mammals.vtt") are matched
+            automatically. Matched files are renamed and kept here.
             """
             try? text.write(to: readme, atomically: true, encoding: .utf8)
         }
