@@ -12,6 +12,7 @@ import { videoKeys, captionKeys, openVideo } from '../videos.js';
 import { canPlay, openGame } from '../games/index.js';
 import { suitable, friendliness, keywordQuestions } from '../games/common.js';
 import { parentGate, lessonNotes, addVideoForLesson } from './parent.js';
+import { printKeywordsSheet, hasKeywords } from '../worksheet.js';
 
 export const STICKERS = {
   english: ['📚', '✏️', '🦄', '🐉', '🧚', '📖', '🖍️', '🦸'], maths: ['🔢', '🧮', '📐', '🎲', '🧩', '🔷', '🪙', '⏰'],
@@ -71,6 +72,7 @@ async function lessonHome(ctx, justCompleted) {
   const nav = h('div', { class: 'row center', style: { marginTop: '26px' } },
     rec.done && next ? h('button', { class: 'btn btn-green btn-big', onclick: () => go(`#/l/${ctx.st}/${ctx.sub}/${ctx.u}/${next.id}`) }, 'Next lesson →') : null,
     rec.done && !next ? h('button', { class: 'btn btn-yellow btn-big', onclick: () => go(`#/x/${ctx.st}/${ctx.sub}/${ctx.u}`) }, '🏆 Unit quiz') : null,
+    hasKeywords(lesson) ? h('button', { class: 'btn btn-white btn-small', onclick: () => parentGate(() => printKeywordsSheet(ctx)) }, '🖨️ Print keywords') : null,
     h('button', { class: 'btn btn-white btn-small', onclick: () => parentGate(() => lessonNotes(ctx)) }, '📋 For grown-ups'));
 
   const el = screen({

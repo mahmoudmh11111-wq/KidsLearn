@@ -6,6 +6,7 @@ import { stages, getSubject, getUnitMeta, getUnit, validatePack, getPackErrors, 
 import * as store from '../store.js';
 import { ageGroup } from '../age.js';
 import { screen, modal, toast, busy, confirmBox, progressBar, stars } from '../ui.js';
+import { printKeywordsSheet, hasKeywords, keywordPicture } from '../worksheet.js';
 import { speak, stopSpeaking } from '../speech.js';
 import { sfx } from '../sfx.js';
 import { call, on, isNative, readPack } from '../bridge.js';
@@ -385,7 +386,9 @@ export function lessonNotes({ lesson, unit, subject, key }) {
       lesson.outcome ? h('p', null, '🎯 ', h('b', null, 'Goal: '), lesson.outcome) : null,
       unit.description ? h('details', { class: 'parent-details' }, h('summary', null, 'About this unit'), h('p', null, unit.description), unit.whyThisWhyNow ? h('p', null, unit.whyThisWhyNow) : null) : null,
       sec('💡 Key learning points', lesson.keyPoints),
-      sec('🔤 Key words', lesson.keywords, (k) => h('p', null, `${k.e || '•'} `, h('b', null, k.w), ' — ', k.m)),
+      sec('🔤 Key words', lesson.keywords, (k) => h('p', null, `${keywordPicture(k, lesson)} `, h('b', null, k.w), ' — ', k.m)),
+      hasKeywords(lesson) ? h('div', { class: 'row', style: { margin: '-4px 0 10px' } },
+        h('button', { class: 'btn btn-yellow btn-small', onclick: () => printKeywordsSheet({ lesson, unit, subject }) }, '🖨️ Print keywords worksheet')) : null,
       sec('⚠️ Common misconceptions', lesson.misconceptions, (m) => h('p', null, h('b', null, 'Mistake: '), m.wrong, h('br'), h('b', null, 'Help: '), m.right)),
       sec('🧑‍🏫 Teacher tips', lesson.tips),
       sec('🧰 You will need', lesson.equipment),

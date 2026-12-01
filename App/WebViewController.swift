@@ -12,6 +12,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
 
     private var webView: WKWebView!
     private let speech = SpeechService()
+    private let printer = PrintService()
     private let fileQueue = DispatchQueue(label: "kidslearn.files", qos: .userInitiated)
 
     /// What the open picker is for, and who is waiting for its result.
@@ -253,6 +254,14 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
                 present(sheet, animated: true)
                 reply(id, true)
             } catch { fail(id, error.localizedDescription) }
+
+        case "printHTML":
+            guard let html = args["html"] as? String, !html.isEmpty else { return fail(id, "Nothing to print") }
+            let title = args["title"] as? String ?? "Kids Learn"
+            printer.print(html: html, jobName: title, from: self) { [weak self] printed, error in
+                if let error = error, !printed { self?.fail(id, error) }
+                else { self?.reply(id, ["printed": printed]) }
+            }
 
         case "haptic":
             let style = args["style"] as? String ?? "light"

@@ -70,6 +70,19 @@ When a lesson video plays:
 Lessons with captions show **Lesson video · CC** on the Watch step. Videos and captions are
 kept in the app's own folder, so they stay when you install a new version of the app.
 
+## Keywords worksheets (print)
+
+Every lesson can print a **Keywords** handwriting sheet: each key word gets a colourful hint
+picture, the word, one line to trace over and four lines to copy it again (school handwriting
+lines: top line, dashed middle line, blue base line). About 3 words fit on a page.
+
+* Lesson screen › **🖨️ Print keywords** (after the grown-up check), or
+  **📋 For grown-ups** › Key words › **🖨️ Print keywords worksheet**.
+* The iPad's printer screen opens straight away: pick any AirPrint printer on the Wi-Fi,
+  choose copies and tap **Print**. Nothing is saved as a PDF.
+* Pictures come from the lesson's own key-word emoji, or from `Web/js/keywordPics.js`
+  for words that have none (edit that file to change a picture).
+
 ## Parent Zone
 
 Opened with a grown-ups question (multiplication). Videos and captions · Children · Progress report ·
