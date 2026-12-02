@@ -1,5 +1,6 @@
 // Shared screen pieces: top bar, buttons, stars, pop-ups, confetti, read-aloud buttons.
 import { h, $, sleep } from './util.js';
+import { create as createConfetti } from './vendor/confetti.module.js';
 import { speak, stopSpeaking } from './speech.js';
 import { sfx } from './sfx.js';
 
@@ -85,35 +86,22 @@ export function busy(message = 'Please wait…') {
   };
 }
 
-/** Falling confetti and stars. */
+/** Confetti and stars bursting from both sides (canvas-confetti, ISC licence). */
 export function confetti(duration = 2200) {
   const canvas = h('canvas', { class: 'confetti' });
   layer().appendChild(canvas);
-  const ctx = canvas.getContext('2d');
-  const dpr = window.devicePixelRatio || 1;
-  canvas.width = innerWidth * dpr; canvas.height = innerHeight * dpr;
-  ctx.scale(dpr, dpr);
-  const colors = ['#EF476F', '#FFD166', '#06D6A0', '#118AB2', '#7B61FF', '#FF9F1C'];
-  const bits = Array.from({ length: 140 }, () => ({
-    x: Math.random() * innerWidth, y: -20 - Math.random() * innerHeight * 0.5,
-    vx: (Math.random() - 0.5) * 3, vy: 2 + Math.random() * 4, r: 5 + Math.random() * 7,
-    a: Math.random() * Math.PI, va: (Math.random() - 0.5) * 0.3, c: colors[Math.floor(Math.random() * colors.length)],
-    star: Math.random() < 0.25,
-  }));
-  const start = performance.now();
-  const frame = (t) => {
-    ctx.clearRect(0, 0, innerWidth, innerHeight);
-    for (const b of bits) {
-      b.x += b.vx; b.y += b.vy; b.a += b.va; b.vy += 0.03;
-      ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(b.a); ctx.fillStyle = b.c;
-      if (b.star) { ctx.font = `${b.r * 3}px sans-serif`; ctx.fillText('★', -b.r, b.r); }
-      else ctx.fillRect(-b.r / 2, -b.r / 2, b.r, b.r * 0.6);
-      ctx.restore();
-    }
-    if (t - start < duration) requestAnimationFrame(frame);
-    else canvas.remove();
+  const fire = createConfetti(canvas, { resize: true, useWorker: false });
+  const colors = ['#FF5C8A', '#FFC93C', '#22C55E', '#3D7BFF', '#8B5CF6', '#FF8A3D'];
+  const end = performance.now() + duration;
+  fire({ particleCount: 90, spread: 100, startVelocity: 48, origin: { x: 0.5, y: 0.65 }, colors, scalar: 1.1 });
+  const sides = () => {
+    fire({ particleCount: 4, angle: 60, spread: 60, startVelocity: 58, origin: { x: 0, y: 0.75 }, colors });
+    fire({ particleCount: 4, angle: 120, spread: 60, startVelocity: 58, origin: { x: 1, y: 0.75 }, colors });
+    fire({ particleCount: 2, spread: 80, startVelocity: 30, origin: { x: Math.random(), y: 0 }, shapes: ['star'], colors: ['#FFC93C', '#FFD966'], scalar: 1.4, gravity: 0.8 });
+    if (performance.now() < end) requestAnimationFrame(sides);
+    else setTimeout(() => { fire.reset(); canvas.remove(); }, 2600);
   };
-  requestAnimationFrame(frame);
+  requestAnimationFrame(sides);
 }
 
 /** Big celebration card at the end of a game, check or exam. */

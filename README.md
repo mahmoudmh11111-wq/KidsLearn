@@ -70,6 +70,18 @@ When a lesson video plays:
 Lessons with captions show **Lesson video · CC** on the Watch step. Videos and captions are
 kept in the app's own folder, so they stay when you install a new version of the app.
 
+## Look and feel
+
+* **3D pictures:** every emoji in the app is shown as a glossy 3D picture (Microsoft Fluent Emoji
+  3D, MIT licence) bundled in `Web/img/emoji`, so it works offline. `Web/js/emoji.js` swaps emoji
+  characters for pictures as screens are drawn. After adding new emoji to lessons or code, run
+  `sh tools/bundle_emoji.sh` to bundle their pictures.
+* **Fonts:** Fredoka (English) and Baloo Bhaijaan 2 (Arabic), SIL Open Font Licence, in `Web/fonts`.
+* **Style:** `Web/css/theme.css` (colours, cards, 3D buttons, frosted top bar, animations) sits on
+  top of `Web/css/app.css` (layout and games).
+* **Celebrations:** canvas-confetti (ISC licence) in `Web/js/vendor`.
+* **App icon:** `App/Assets.xcassets/AppIcon.appiconset/AppIcon.png` (owl reading, 1024 px).
+
 ## Download from Oak (inside the app)
 
 Parent Zone › **⬇️ Download from Oak** gets lesson videos and their captions straight from Oak

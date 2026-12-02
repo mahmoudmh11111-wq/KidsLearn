@@ -9,8 +9,10 @@ import * as kid from './views/kid.js';
 import { viewLesson } from './views/lesson.js';
 import { viewExam } from './views/exam.js';
 import { viewParent } from './views/parent.js';
+import { startEmoji } from './emoji.js';
 
 const app = document.getElementById('app');
+startEmoji(app, document.getElementById('layer'));
 
 const ROUTES = [
   [/^#\/?$/, () => (activeProfile() ? go('#/home') : kid.viewProfiles())],

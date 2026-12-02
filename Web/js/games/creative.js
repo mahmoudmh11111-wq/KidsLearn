@@ -204,14 +204,14 @@ export const paint = {
     const eraser = h('button', { class: 'tool', 'aria-label': 'eraser' }, '🧽');
     eraser.addEventListener('click', () => { sfx.tap(); color = '#FFFFFF'; stamp = null; refresh(); });
     const stampBtns = stamps.map((e) => {
-      const b = h('button', { class: 'tool' }, e);
+      const b = h('button', { class: 'tool', 'data-stamp': e }, e);
       b.addEventListener('click', () => { sfx.tap(); stamp = e; refresh(); });
       return b;
     });
     function refresh() {
       swatches.forEach((s, i) => s.classList.toggle('on', !stamp && PAINT_COLORS[i] === color));
       sizes.forEach((b) => b.classList.toggle('on', !stamp && Number(b.dataset.size) === size));
-      stampBtns.forEach((b) => b.classList.toggle('on', b.textContent === stamp));
+      stampBtns.forEach((b) => b.classList.toggle('on', b.dataset.stamp === stamp));
     }
     area.appendChild(h('div', { class: 'palette' }, swatches, eraser));
     area.appendChild(wrap);
