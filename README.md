@@ -70,6 +70,19 @@ When a lesson video plays:
 Lessons with captions show **Lesson video · CC** on the Watch step. Videos and captions are
 kept in the app's own folder, so they stay when you install a new version of the app.
 
+## Download from Oak (inside the app)
+
+Parent Zone › **⬇️ Download from Oak** gets lesson videos and their captions straight from Oak
+National Academy's official API into each lesson. No computer or importing needed.
+
+* The first time, paste your own free Oak API key (request one at
+  open-api.thenational.academy › "Request an API key"). The app checks it with Oak, then keeps it
+  **only in this iPad's Keychain**. The key is never in the app's code or in this GitHub project.
+* Choose a subject and its units, then tap **Download**. Videos already on the iPad are skipped,
+  and lessons Oak doesn't share (for example Year 1 English) are listed as not shared.
+* Keep Kids Learn open while it downloads (the iPad stays awake by itself). Tap Download again
+  later to carry on or retry anything that failed.
+
 ## Keywords worksheets (print)
 
 Every lesson can print a **Keywords** handwriting sheet: each key word gets a colourful hint

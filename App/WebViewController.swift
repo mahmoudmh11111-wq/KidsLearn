@@ -13,6 +13,11 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
     private var webView: WKWebView!
     private let speech = SpeechService()
     private let printer = PrintService()
+    private lazy var oak: OakDownloader = {
+        let downloader = OakDownloader()
+        downloader.onEvent = { [weak self] name, value in self?.emit(name, value) }
+        return downloader
+    }()
     private let fileQueue = DispatchQueue(label: "kidslearn.files", qos: .userInitiated)
 
     /// What the open picker is for, and who is waiting for its result.
@@ -262,6 +267,34 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
                 if let error = error, !printed { self?.fail(id, error) }
                 else { self?.reply(id, ["printed": printed]) }
             }
+
+        // Parent Zone › Download from Oak (the API key lives only in this iPad's Keychain).
+        case "oakStatus":
+            reply(id, oak.status())
+
+        case "oakSetKey":
+            let key = args["key"] as? String ?? ""
+            Task { @MainActor in
+                if let problem = await self.oak.saveKey(key) { self.fail(id, problem) }
+                else { self.reply(id, true) }
+            }
+
+        case "oakForgetKey":
+            oak.forgetKey()
+            reply(id, true)
+
+        case "oakDownload":
+            let raw = args["items"] as? [[String: Any]] ?? []
+            let items = raw.compactMap { d -> OakDownloader.Item? in
+                guard let key = d["key"] as? String, Paths.isSafeKey(key),
+                      let slug = d["slug"] as? String, Paths.isSafeKey(slug) else { return nil }
+                return OakDownloader.Item(key: key, slug: slug, title: d["title"] as? String ?? slug)
+            }
+            if let problem = oak.start(items) { fail(id, problem) } else { reply(id, ["started": items.count]) }
+
+        case "oakCancel":
+            oak.cancel()
+            reply(id, true)
 
         case "haptic":
             let style = args["style"] as? String ?? "light"

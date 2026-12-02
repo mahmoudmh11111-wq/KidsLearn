@@ -13,6 +13,7 @@ import { call, on, isNative, readPack } from '../bridge.js';
 import { isCaptionFile } from '../captions.js';
 import { videoKeys, captionKeys, forgetVideos, lessonIndex, matchFile, openVideo } from '../videos.js';
 import { editProfile, unitProgress, subjectProgress } from './kid.js';
+import { oakView } from './oak.js';
 
 let unlockedUntil = 0;
 
@@ -48,18 +49,19 @@ export function viewParent(section, rest) {
   }
   unlockedUntil = Date.now() + 10 * 60 * 1000;
   const back = () => go(section ? '#/parent' : (store.activeProfile() ? '#/home' : '#/profiles'));
-  const s = { videos, children, report, lessons, settings: settingsView, packs, backup, about }[section];
+  const s = { oak: oakView, videos, children, report, lessons, settings: settingsView, packs, backup, about }[section];
   const body = s ? s(rest) : menu();
   return screen({ title: '🔒 Parent Zone' + (section ? ' · ' + (TITLES[section] || '') : ''), back, body, cls: 'parent' });
 }
 
-const TITLES = { videos: 'Videos', children: 'Children', report: 'Progress', lessons: 'Lesson notes', settings: 'Settings', packs: 'Content packs', backup: 'Backup', about: 'About' };
+const TITLES = { oak: 'Download from Oak', videos: 'Videos', children: 'Children', report: 'Progress', lessons: 'Lesson notes', settings: 'Settings', packs: 'Content packs', backup: 'Backup', about: 'About' };
 
 function menu() {
   const tile = (icon, title, text, to) => h('button', { class: 'menu-tile', onclick: () => go('#/parent/' + to) }, h('span', { class: 'mi' }, icon), h('b', null, title), h('span', null, text));
   return h('div', null,
     h('div', { class: 'menu-grid' },
       tile('🎬', 'Videos', 'Add lesson videos from Files or Photos and match them to lessons.', 'videos'),
+      tile('⬇️', 'Download from Oak', 'Get lesson videos and captions straight from Oak into each lesson.', 'oak'),
       tile('👧', 'Children', 'Add children, change age group (3, 4 or 6), names and pictures.', 'children'),
       tile('📊', 'Progress', 'See lessons, stars and unit quiz scores for each child.', 'report'),
       tile('📋', 'Lesson notes', 'Key points, words, misconceptions, tips and full video transcripts.', 'lessons'),
