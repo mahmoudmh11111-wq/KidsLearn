@@ -31,14 +31,13 @@ export function autoSay(ctx, text) {
   return Promise.resolve(true);
 }
 
+// sfx.correct()/sfx.wrong() also make Ollie the owl cheer or encourage out loud (see fun.js).
 function praise(ctx) {
   sfx.correct();
   call('haptic', { style: 'success' }).catch(() => {});
-  if (ctx.cfg.autoRead) speak(pick(PRAISE));
 }
 function retry(ctx) {
   sfx.wrong();
-  if (ctx.cfg.autoRead) speak(pick(RETRY));
 }
 
 function promptRow(text, sayText) {

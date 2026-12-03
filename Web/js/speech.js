@@ -10,12 +10,16 @@ on('speechDone', ({ id, finished }) => {
 });
 
 let current = null;
+let spokeAt = 0;
+/** When something last started speaking (performance.now()). */
+export const lastSpokeAt = () => spokeAt;
 
 /** Speaks text; resolves when finished (true) or interrupted (false). */
 export function speak(text, opts = {}) {
   const clean = speakable(text);
   if (!clean) return Promise.resolve(true);
   const id = uid();
+  spokeAt = performance.now();
   // Resolve whatever was speaking before as interrupted.
   if (current && waiting.has(current)) { waiting.get(current)(false); waiting.delete(current); }
   current = id;

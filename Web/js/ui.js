@@ -118,6 +118,7 @@ export function celebrate({ title, subtitle, starCount = 3, emoji = '🎉', butt
   const wrap = h('div', { class: 'modal-wrap show celebrate-wrap' }, box);
   const close = () => wrap.remove();
   layer().appendChild(wrap);
+  import('./fun.js').then((f) => f.animateCelebration(box)).catch(() => {});
   if (say) setTimeout(() => speak(say), 400);
   return close;
 }

@@ -501,7 +501,7 @@ function about() {
     h('p', null, 'English, Maths, Science, Art & Design, Computing, Design & Technology, Music and PE lessons come from Oak National Academy\'s Year 1 curriculum (thenational.academy): lesson goals, key words, key points, common misconceptions, teacher tips, transcripts and quiz questions. Oak content is © Oak National Academy and shared under the Open Government Licence v3.0.'),
     h('p', null, 'Geography of Egypt and History of Egypt were written for this app, following the shape of Oak\'s Year 1 Geography and History units.'),
     h('p', null, 'Games, unit quizzes and the age 3 / 4 / 6 modes are made by the app from each lesson\'s own content.'),
-    h('p', null, 'Design: 3D pictures are Microsoft Fluent Emoji (MIT licence). Fonts are Fredoka and Baloo Bhaijaan 2 (SIL Open Font Licence). Celebrations use canvas-confetti (ISC licence). The licence files are inside the app.'),
+    h('p', null, 'Design: 3D pictures are Microsoft Fluent Emoji (MIT licence). Fonts are Fredoka and Baloo Bhaijaan 2 (SIL Open Font Licence). Celebrations use canvas-confetti (ISC licence), sounds are from uisfx (MIT licence) and animations use GSAP. The licence files are inside the app.'),
     h('p', null, `Content built: ${cat.built || '—'}`));
 }
 

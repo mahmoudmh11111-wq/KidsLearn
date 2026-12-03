@@ -10,6 +10,7 @@ import { viewLesson } from './views/lesson.js';
 import { viewExam } from './views/exam.js';
 import { viewParent } from './views/parent.js';
 import { startEmoji } from './emoji.js';
+import './fun.js';
 
 const app = document.getElementById('app');
 startEmoji(app, document.getElementById('layer'));

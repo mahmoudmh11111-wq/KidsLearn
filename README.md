@@ -80,6 +80,13 @@ kept in the app's own folder, so they stay when you install a new version of the
 * **Style:** `Web/css/theme.css` (colours, cards, 3D buttons, frosted top bar, animations) sits on
   top of `Web/css/app.css` (layout and games).
 * **Celebrations:** canvas-confetti (ISC licence) in `Web/js/vendor`.
+* **Sounds:** recorded effects (uisfx, MIT licence) in `Web/sfx`, played through Web Audio by
+  `Web/js/sfx.js` (falls back to the old synthesised beeps until loaded). Music games still use tones.
+* **Ollie the owl:** `Web/js/fun.js` puts Ollie in every game. Every right/wrong answer sound makes
+  him cheer or encourage (speech bubble + voice, streaks at 3/5/8 in a row) with sparkle bursts
+  where the child tapped. Motion uses GSAP (`Web/js/vendor/gsap.min.js`).
+* **Bonus games in every lesson:** 🎈 Balloon pop and 🦉 Feed Ollie (`Web/js/games/fun.js`), made
+  from each lesson's own questions and key words.
 * **App icon:** `App/Assets.xcassets/AppIcon.appiconset/AppIcon.png` (owl reading, 1024 px).
 
 ## Download from Oak (inside the app)

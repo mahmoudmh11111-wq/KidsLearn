@@ -9,7 +9,7 @@ import { speak, speakAll, stopSpeaking } from '../speech.js';
 import { sfx } from '../sfx.js';
 import { call, on } from '../bridge.js';
 import { videoKeys, captionKeys, openVideo } from '../videos.js';
-import { canPlay, openGame } from '../games/index.js';
+import { canPlay, openGame, lessonGames } from '../games/index.js';
 import { suitable, friendliness, keywordQuestions } from '../games/common.js';
 import { parentGate, lessonNotes, addVideoForLesson } from './parent.js';
 import { printKeywordsSheet, hasKeywords } from '../worksheet.js';
@@ -40,7 +40,7 @@ export async function viewLesson(st, sub, u, l, step, n) {
 }
 
 function playableGames(ctx) {
-  return (ctx.lesson.games || []).map((g, i) => ({ g, i })).filter(({ g }) => canPlay(g, ctx.lesson, ctx.cfg));
+  return lessonGames(ctx.lesson).map((g, i) => ({ g, i })).filter(({ g }) => canPlay(g, ctx.lesson, ctx.cfg));
 }
 
 // ---- lesson home ---------------------------------------------------------------
@@ -229,7 +229,7 @@ function playScreen(ctx) {
 }
 
 function gameScreen(ctx, index) {
-  const game = (ctx.lesson.games || [])[index];
+  const game = lessonGames(ctx.lesson)[index];
   if (!game || !canPlay(game, ctx.lesson, ctx.cfg)) return go(ctx.base + '/play', true);
   return openGame({
     game, lesson: ctx.lesson, cfg: ctx.cfg, color: ctx.subject.color,
