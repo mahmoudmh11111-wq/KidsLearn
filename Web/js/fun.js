@@ -65,7 +65,7 @@ export function attachMascot(container) {
   container.appendChild(el);
   const m = { el, img, bubble, streak: 0, idle: null, hideTimer: 0 };
   if (gsap) {
-    gsap.from(el, { y: 160, duration: 0.7, ease: 'back.out(1.6)', delay: 0.2 });
+    gsap.fromTo(el, { y: 160 }, { y: 0, duration: 0.7, ease: 'back.out(1.6)', delay: 0.2, clearProps: 'transform' });
     m.idle = gsap.to(img, { y: -6, rotation: 2, duration: 1.4, ease: 'sine.inOut', yoyo: true, repeat: -1 });
   }
   // Tickle Ollie!
@@ -134,15 +134,26 @@ export function encourage({ speakIt = true, el = lastTarget } = {}) {
     .to(m.img, { rotation: 10, duration: 0.18 }).to(m.img, { rotation: 0, duration: 0.3, ease: 'elastic.out(1, 0.4)' });
 }
 
-/** Springy entrance for the celebration card: card bounces in, stars pop one by one. */
+/** Springy entrance for the celebration card: card bounces in, stars pop one by one.
+ *  Every tween has an explicit end state (fromTo), and the CSS pop-in animations are switched off
+ *  first, so GSAP can never "finish" at a half-animated size. A safety reset runs regardless. */
 export function animateCelebration(box) {
   if (!gsap) return;
-  const stars = box.querySelectorAll('.stars > *');
-  const tl = gsap.timeline();
-  tl.from(box, { scale: 0.5, rotation: -6, opacity: 0, duration: 0.6, ease: 'elastic.out(1, 0.55)' })
-    .from(box.querySelector('.celebrate-emoji'), { scale: 0, rotation: -30, duration: 0.5, ease: 'back.out(2.5)' }, '-=0.35');
-  stars.forEach((s, i) => {
-    tl.from(s, { scale: 0, rotation: -90, duration: 0.4, ease: 'back.out(3)', onStart: () => { if (s.classList.contains('on')) sfx.star(); } }, 0.45 + i * 0.22);
+  const emoji = box.querySelector('.celebrate-emoji');
+  const stars = [...box.querySelectorAll('.stars .star')];
+  const buttons = [...box.querySelectorAll('.celebrate-buttons > *')];
+  [box, emoji, ...stars].forEach((e) => { if (e) e.style.animation = 'none'; });
+  const reset = () => {
+    gsap.set([box, emoji, ...stars, ...buttons].filter(Boolean), { clearProps: 'transform,opacity,scale,rotate,translate' });
+    if (emoji) emoji.style.animation = '';
+  };
+  const tl = gsap.timeline({ onComplete: reset });
+  tl.fromTo(box, { scale: 0.6, rotation: -5, opacity: 0 }, { scale: 1, rotation: 0, opacity: 1, duration: 0.6, ease: 'elastic.out(1, 0.6)' });
+  if (emoji) tl.fromTo(emoji, { scale: 0, rotation: -30 }, { scale: 1, rotation: 0, duration: 0.5, ease: 'back.out(2.5)' }, 0.25);
+  stars.forEach((st, i) => {
+    tl.fromTo(st, { scale: 0, rotation: -90 }, { scale: 1, rotation: 0, duration: 0.4, ease: 'back.out(3)',
+      onStart: () => { if (st.classList.contains('on')) sfx.star(); } }, 0.45 + i * 0.22);
   });
-  tl.from(box.querySelectorAll('.celebrate-buttons > *'), { y: 30, opacity: 0, stagger: 0.08, duration: 0.35, ease: 'back.out(1.8)' }, '-=0.1');
+  if (buttons.length) tl.fromTo(buttons, { y: 30, opacity: 0 }, { y: 0, opacity: 1, stagger: 0.08, duration: 0.35, ease: 'back.out(1.8)' }, '-=0.1');
+  setTimeout(reset, 2500); // whatever happens, the card ends up whole and tappable
 }

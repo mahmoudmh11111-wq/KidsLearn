@@ -163,7 +163,7 @@ function feedRound(ctx, round) {
     area.appendChild(h('div', { class: 'feed-board' }, plate, tray));
     autoSay(ctx, round.prompt);
 
-    gsap.from(owl, { scale: 0.6, y: 30, duration: 0.6, ease: 'back.out(2)' });
+    gsap.fromTo(owl, { scale: 0.6 }, { scale: 1, duration: 0.6, ease: 'back.out(2)' });
     const idle = gsap.to(owl, { y: -8, duration: 1.2, ease: 'sine.inOut', yoyo: true, repeat: -1 });
 
     let wrongs = 0;
@@ -175,7 +175,7 @@ function feedRound(ctx, round) {
       dragify(el, o);
       return { o, el };
     });
-    gsap.from(cards.map((c) => c.el), { y: 60, opacity: 0, scale: 0.7, stagger: 0.08, duration: 0.5, ease: 'back.out(1.8)' });
+    gsap.fromTo(cards.map((c) => c.el), { y: 60, opacity: 0, scale: 0.7 }, { y: 0, opacity: 1, scale: 1, stagger: 0.08, duration: 0.5, ease: 'back.out(1.8)' });
 
     function overOwl(x, y) {
       const r = plate.getBoundingClientRect();
