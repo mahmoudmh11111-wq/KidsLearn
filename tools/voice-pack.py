@@ -12,6 +12,10 @@ from kokoro_onnx import Kokoro
 
 corpus, model, voices = sys.argv[1:4]
 helper = '--helper' in sys.argv  # a second process sharing the work: records only, no clean-up
+# --shard i/n: record only every n-th phrase (by fingerprint), so several machines can share the work.
+shard = next((a.split('=')[1] for a in sys.argv if a.startswith('--shard=')), None)
+if shard:
+    si, sn = map(int, shard.split('/'))
 root = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'Web', 'voice')
 k = Kokoro(model, voices)
 VOICES = {
@@ -20,6 +24,9 @@ VOICES = {
     'o': dict(voice='af_bella', speed=0.85, lang='en-us', af='asetrate=24000*1.18,aresample=24000'),
 }
 data = json.load(open(corpus))
+if shard:
+    for code in ('emma', 'ollie'):
+        data[code] = [x for x in data[code] if int(x['k'], 16) % sn == si]
 manifest = {}
 for code, items in (('o', data['ollie']), ('e', data['emma'])):
     v = VOICES[code]

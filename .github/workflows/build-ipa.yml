@@ -20,7 +20,55 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Records common phrases in the natural voice, split over 4 Linux machines. Clips are cached,
+  # so later builds only record new or changed phrases.
+  voice:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      matrix:
+        shard: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Cache natural voice model
+        uses: actions/cache@v4
+        with:
+          path: tools/cache
+          key: kokoro-v1.0-int8-linux
+      - name: Get natural voice model
+        run: |
+          mkdir -p tools/cache
+          base=https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0
+          [ -f tools/cache/kokoro.onnx ] || curl -sSfL -o tools/cache/kokoro.onnx $base/kokoro-v1.0.int8.onnx
+          [ -f tools/cache/voices.bin ] || curl -sSfL -o tools/cache/voices.bin $base/voices-v1.0.bin
+          echo "6e742170d309016e5891a994e1ce1559c702a2ccd0075e67ef7157974f6406cb  tools/cache/kokoro.onnx" | sha256sum -c
+          echo "bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d  tools/cache/voices.bin" | sha256sum -c
+      - name: Cache recorded phrases
+        uses: actions/cache@v4
+        with:
+          path: Web/voice
+          key: voice-${{ matrix.shard }}-${{ hashFiles('Web/content/**/*.json', 'Web/js/**/*.js', 'tools/voice-pack.py') }}
+          restore-keys: voice-${{ matrix.shard }}-
+      - name: Record phrases
+        run: |
+          sudo apt-get install -y -qq ffmpeg >/dev/null
+          pip install -q kokoro-onnx soundfile
+          node tools/voice-corpus.mjs > /tmp/corpus.json
+          python tools/voice-pack.py /tmp/corpus.json tools/cache/kokoro.onnx tools/cache/voices.bin --shard=${{ matrix.shard }}/4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: voice-${{ matrix.shard }}
+          path: |
+            Web/voice/e
+            Web/voice/o
+          retention-days: 3
+
   build:
+    needs: voice
+    if: ${{ !cancelled() }}
     # Intel Macs are picked up straight away; GitHub's Apple-chip Macs (macos-15 / macos-26)
     # were too busy for the first builds and the jobs were dropped after 15 minutes in the queue.
     runs-on: macos-15-intel
@@ -63,23 +111,19 @@ jobs:
           echo "bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d  tools/cache/voices.bin" | shasum -a 256 -c
           rm -f Web/tts/model.onnx && cp tools/cache/kokoro.onnx Web/tts/model.onnx
 
-      # Common phrases (praise, Ollie, stories, key words) are recorded once so they play instantly.
-      # Clips are cached, so only new or changed phrases are recorded on later builds.
-      - name: Cache recorded phrases
-        uses: actions/cache@v4
-        with:
-          path: Web/voice
-          key: voice-pack-${{ hashFiles('Web/content/**/*.json', 'Web/js/**/*.js', 'tools/voice-pack.py') }}
-          restore-keys: voice-pack-
-
-      - name: Record common phrases in the natural voice
+      # Common phrases recorded by the "voice" jobs (Linux), so they play instantly in the app.
+      - name: Get recorded phrases
         continue-on-error: true   # without the clips the app still speaks everything live
+        uses: actions/download-artifact@v4
+        with:
+          pattern: voice-*
+          path: Web/voice
+          merge-multiple: true
+
+      - name: List recorded phrases
         run: |
-          brew list ffmpeg >/dev/null 2>&1 || brew install ffmpeg
-          python3 -m venv /tmp/venv
-          /tmp/venv/bin/pip install -q kokoro-onnx soundfile
-          node tools/voice-corpus.mjs > /tmp/corpus.json
-          /tmp/venv/bin/python tools/voice-pack.py /tmp/corpus.json tools/cache/kokoro.onnx tools/cache/voices.bin
+          mkdir -p Web/voice/e Web/voice/o
+          node -e "const fs=require('fs');const l=(d)=>fs.readdirSync('Web/voice/'+d).filter(f=>f.endsWith('.mp3')).map(f=>f.slice(0,-4)).sort();fs.writeFileSync('Web/voice/pack.json',JSON.stringify({e:l('e'),o:l('o')}));console.log('clips:',l('e').length,'+',l('o').length)"
           du -sh Web/voice Web/tts
 
       - name: Install XcodeGen
