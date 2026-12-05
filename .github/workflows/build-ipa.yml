@@ -36,6 +36,12 @@ jobs:
       - name: Check web app + content
         run: python3 tools/check_content.py
 
+      - name: Check every JavaScript file parses
+        run: |
+          fail=0
+          for f in $(find Web/js -name '*.js'); do node --check "$f" || fail=1; done
+          exit $fail
+
       - name: Install XcodeGen
         run: brew install xcodegen
 

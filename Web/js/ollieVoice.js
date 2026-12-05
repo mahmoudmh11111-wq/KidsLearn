@@ -4,7 +4,14 @@
 import { audio } from './sfx.js';
 import { settings } from './store.js';
 import { speak as tts } from './speech.js';
-import { speak as babble } from './vendor/gibberish/index.js';
+// The babble library is loaded only when Ollie first giggles, so it can never stop the app starting.
+let babbleMod = null;
+function babble(text, opts) {
+  if (babbleMod === false) return;
+  (babbleMod ? Promise.resolve(babbleMod) : import('./vendor/gibberish/index.js').then((m) => (babbleMod = m)))
+    .then((m) => m.speak(text, opts))
+    .catch(() => { babbleMod = false; });
+}
 
 const on = () => settings().sounds !== false;
 

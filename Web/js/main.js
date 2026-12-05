@@ -66,6 +66,7 @@ async function boot() {
     app.replaceChildren(h('div', { class: 'empty-note' }, 'No lessons found.'));
     return;
   }
+  window.__appStarted = true;
   setRenderer(render);
   window.addEventListener('hashchange', render);
   on('inboxChanged', () => toast('📥 New video received. Open the Parent Zone > Videos to match it to a lesson.', 4000));
