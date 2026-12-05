@@ -132,6 +132,18 @@ jobs:
       - name: Generate Xcode project
         run: xcodegen generate
 
+      # ONNX Runtime (natural voice engine) comes from Swift Package Manager; fetch it first, with retries.
+      - name: Fetch app packages
+        env:
+          GIT_TERMINAL_PROMPT: "0"
+        run: |
+          git ls-remote --tags https://github.com/microsoft/onnxruntime-swift-package-manager.git | tail -3
+          for i in 1 2 3; do
+            xcodebuild -resolvePackageDependencies -project KidsLearn.xcodeproj -scheme KidsLearn -derivedDataPath build \
+              -scmProvider system && break
+            echo "retry $i"; sleep 20
+          done
+
       - name: Build app (unsigned)
         run: |
           set -o pipefail

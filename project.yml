@@ -12,7 +12,7 @@ settings:
 # ONNX Runtime runs the natural voice model natively (App/KokoroEngine.swift). MIT licence.
 packages:
   onnxruntime:
-    url: https://github.com/microsoft/onnxruntime-swift-package-manager
+    url: https://github.com/microsoft/onnxruntime-swift-package-manager.git
     from: 1.20.0
 targets:
   KidsLearn:
