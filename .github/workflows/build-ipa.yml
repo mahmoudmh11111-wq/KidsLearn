@@ -130,7 +130,14 @@ jobs:
       - name: Get ONNX Runtime for iOS
         run: |
           mkdir -p Vendor && cd Vendor
-          curl -sSfL --retry 3 -o ort.zip https://download.onnxruntime.ai/pod-archive-onnxruntime-c-1.24.2.zip
+          # Microsoft's own archive first; if its site is unavailable, the static iOS build published on
+          # GitHub by the sherpa-onnx project (k2-fsa), built from the official ONNX Runtime sources.
+          if ! curl -sSfL --retry 2 -o ort.zip https://download.onnxruntime.ai/pod-archive-onnxruntime-c-1.24.2.zip; then
+            url=$(curl -sSf -H "Authorization: Bearer ${{ github.token }}" https://api.github.com/repos/csukuangfj/onnxruntime-libs/releases/tags/v1.30.0 \
+              | python3 -c "import json,sys; print(next(a['browser_download_url'] for a in json.load(sys.stdin)['assets'] if 'ios-static-xcframework' in a['name']))")
+            echo "Using $url"
+            curl -sSfL --retry 3 -o ort.zip "$url"
+          fi
           shasum -a 256 ort.zip
           unzip -q ort.zip && rm ort.zip
           find . -maxdepth 4 | head -40
