@@ -335,3 +335,7 @@ canvas.sparkles { position: fixed; inset: 0; width: 100vw; height: 100vh; pointe
 .studio-bottom .mascot-inline { order: -1; margin-right: 8px; }
 .studio-bottom .mascot-bubble { position: absolute; bottom: 100%; left: -10px; margin: 0 0 6px; white-space: nowrap; transform-origin: 20% 100%; }
 .studio-bottom .mascot-bubble::after { left: 46px; right: auto; }
+
+/* Short daily retrieval practice */
+.review-card { border: 2px solid #F4C95D; background: linear-gradient(110deg, #FFF9E8, #FFFFFF); }
+.review-card .ce { background: #FFF0BF; border-radius: 16px; }

@@ -4,10 +4,11 @@ import { speak } from '../speech.js';
 import { sfx } from '../sfx.js';
 import { sayBtn, shake } from '../ui.js';
 import { runQuestion, matchBoard, orderBoard, autoSay, answerPool, suitable, friendliness, splitEmoji, richText, PRAISE } from './common.js';
+import { recordReviewResult } from '../store.js';
 
 // ---------------------------------------------------------------------------
 export const quiz = {
-  available(game, lesson, cfg) { return pickQuestions(game, lesson, cfg).length >= 2; },
+  available(game, lesson, cfg) { return pickQuestions(game, lesson, cfg).length >= (game.reviewMode ? 1 : 2); },
   async play(ctx) {
     const qs = ctx.game.questions || pickQuestions(ctx.game, ctx.lesson, ctx.cfg).slice(0, ctx.cfg.rounds);
     ctx.setRounds(qs.length);
@@ -16,6 +17,7 @@ export const quiz = {
     for (let i = 0; i < qs.length; i++) {
       ctx.mark(i, null);
       const ok = await runQuestion(ctx, qs[i], pool);
+      if (qs[i].reviewId) recordReviewResult(qs[i].reviewId, ok);
       if (ok) correct++;
       ctx.mark(i, ok);
     }

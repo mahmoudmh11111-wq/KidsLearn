@@ -240,7 +240,7 @@ function gameScreen(ctx, index) {
   const game = lessonGames(ctx.lesson)[index];
   if (!game || !canPlay(game, ctx.lesson, ctx.cfg)) return go(ctx.base + '/play', true);
   return openGame({
-    game, lesson: ctx.lesson, cfg: ctx.cfg, color: ctx.subject.color,
+    game, lesson: ctx.lesson, lessonKey: ctx.key, cfg: ctx.cfg, color: ctx.subject.color,
     onExit: (result, replay) => {
       if (result) {
         store.markGame(ctx.key, index, result.stars);
@@ -272,7 +272,7 @@ function checkScreen(ctx) {
     return go(ctx.base + (newlyDone ? '/complete' : ''), true);
   }
   return openGame({
-    game: { type: 'quiz', title: 'Check your learning', icon: '✅', questions },
+    game: { type: 'quiz', title: 'Check your learning', icon: '✅', questions }, lessonKey: ctx.key,
     lesson: ctx.lesson, cfg: ctx.cfg, color: ctx.subject.color,
     onExit: (result, replay) => {
       if (result) {

@@ -5,6 +5,7 @@ import { speak, stopSpeaking } from '../speech.js';
 import { sfx } from '../sfx.js';
 import { sayBtn, shake, emojiOrImage } from '../ui.js';
 import { call } from '../bridge.js';
+import * as store from '../store.js';
 
 export const PRAISE = ['Well done!', 'Brilliant!', 'Super!', 'You got it!', 'Amazing!', 'Fantastic!', 'Great job!', 'Yes! Clever you!'];
 export const RETRY = ['Try again!', 'Not quite. Have another go!', 'Oops! Try another one.', 'Almost! Try again.'];
@@ -48,7 +49,7 @@ function promptRow(text, sayText) {
  * Shows a question with answer buttons. Resolves true if answered right first time.
  * choices: [{t, e?, i?, c?}] — several can be correct when multi is true.
  */
-export function askChoices(ctx, { prompt, img, visual, choices, sayText, multi = false, feedback, readChoices }) {
+export function askChoices(ctx, { prompt, img, visual, choices, sayText, multi = false, feedback, readChoices, reviewQuestion }) {
   return new Promise((resolve) => {
     const area = ctx.area;
     area.innerHTML = '';
@@ -86,6 +87,7 @@ export function askChoices(ctx, { prompt, img, visual, choices, sayText, multi =
 
     function finish(firstTry, btn) {
       done = true;
+      if (!firstTry && reviewQuestion && !ctx.game.reviewMode) store.recordMissedQuestion(ctx.lessonKey, ctx.lesson?.title, reviewQuestion);
       stopSpeaking();
       if (feedback && !ctx.cfg.autoRead) {
         fbBox.replaceWith(h('div', { class: 'feedback' + (firstTry ? '' : ' bad') }, (firstTry ? '✅ ' : '💡 ') + feedback));
@@ -380,14 +382,14 @@ export async function runQuestion(ctx, q, pool = []) {
       const wrong = r.sample(opts.filter((o) => !o.c), Math.max(1, cfg.choices - right.length));
       opts = [...right, ...wrong];
     }
-    return askChoices(ctx, { prompt: q.q, img: q.qi, choices: r.shuffle(opts), multi, feedback: q.f });
+    return askChoices(ctx, { prompt: q.q, img: q.qi, choices: r.shuffle(opts), multi, feedback: q.f, reviewQuestion: q });
   }
   if (q.k === 'short') {
     if (cfg.reading && !isNumber(q.a[0]) && pool.length < 2) return askTyped(ctx, { prompt: q.q, img: q.qi, answers: q.a, feedback: q.f });
     if (cfg.reading && Math.random() < 0.5) return askTyped(ctx, { prompt: q.q, img: q.qi, answers: q.a, feedback: q.f });
     const choices = shortToChoices(q, pool, r, cfg.choices);
     if (!choices) return askTyped(ctx, { prompt: q.q, img: q.qi, answers: q.a, feedback: q.f });
-    return askChoices(ctx, { prompt: q.q, img: q.qi, choices, feedback: q.f });
+    return askChoices(ctx, { prompt: q.q, img: q.qi, choices, feedback: q.f, reviewQuestion: q });
   }
   if (q.k === 'match') {
     const pairs = r.sample(q.p, Math.min(q.p.length, cfg.matchPairs + 1));

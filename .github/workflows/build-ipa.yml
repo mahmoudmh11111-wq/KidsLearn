@@ -42,6 +42,9 @@ jobs:
           for f in $(find Web/js -name '*.js'); do node --check "$f" || fail=1; done
           exit $fail
 
+      - name: Run unit tests
+        run: for t in tests/*.test.mjs; do node --experimental-default-type=module "$t"; done
+
       - name: Install XcodeGen
         run: brew install xcodegen
 

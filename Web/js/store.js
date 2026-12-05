@@ -79,12 +79,12 @@ export function removeProfile(id) {
 }
 export function setActive(id) { state.active = id; changed(); }
 
-function emptyProgress() { return { lessons: {}, exams: {}, stickers: [], stars: 0, minutes: 0, last: null }; }
+function emptyProgress() { return { lessons: {}, exams: {}, stickers: [], stars: 0, minutes: 0, last: null, review: [] }; }
 export function prog(pid = state.active) {
   if (!pid) return emptyProgress();
   if (!state.progress[pid]) state.progress[pid] = emptyProgress();
   const p = state.progress[pid];
-  p.lessons ||= {}; p.exams ||= {}; p.stickers ||= []; p.stars ||= 0;
+  p.lessons ||= {}; p.exams ||= {}; p.stickers ||= []; p.stars ||= 0; p.review ||= [];
   return p;
 }
 
@@ -163,6 +163,53 @@ export function recordExam(ukey, correct, total) {
   p.exams[ukey] = rec;
   changed();
   return { pct, stars, improved, passed: pct >= 50 };
+}
+
+
+
+// ---- spaced retrieval -----------------------------------------------------------
+// Missed questions become short, private review cards stored only on this iPad.
+export function dueReviews(pid = state.active) {
+  const items = prog(pid).review || [];
+  const today = todayISO();
+  return items.filter((x) => !x.due || x.due <= today).sort((a, b) => (a.due || '').localeCompare(b.due || '') || (b.misses || 0) - (a.misses || 0));
+}
+
+export function recordMissedQuestion(lessonKey, lessonTitle, question) {
+  if (!question || !question.q || !Array.isArray(question.o)) return;
+  const p = prog();
+  const correct = question.o.find((o) => o.c);
+  if (!correct) return;
+  const id = `${lessonKey || 'lesson'}::${String(question.q).slice(0, 120).toLowerCase()}`;
+  const existing = p.review.find((x) => x.id === id);
+  const item = {
+    id, lessonKey: lessonKey || '', lessonTitle: lessonTitle || 'Earlier lesson',
+    q: String(question.q).slice(0, 240), qi: question.qi || '',
+    o: question.o.slice(0, 6).map((o) => ({ t: String(o.t || '').slice(0, 100), e: o.e || '', i: o.i || '', c: !!o.c })),
+    misses: (existing?.misses || 0) + 1, interval: 1, due: todayISO(), last: todayISO(),
+  };
+  if (existing) Object.assign(existing, item); else p.review.push(item);
+  // Keep the review deck small and useful on a shared family iPad.
+  // (keep the 80 most urgent: soonest due first, then the most-missed)
+  p.review = p.review.map((x, i) => [x, i])
+    .sort(([a, i], [b, j]) => (a.due || '').localeCompare(b.due || '') || (b.misses || 0) - (a.misses || 0) || j - i)
+    .slice(0, 80).map(([x]) => x);
+  changed();
+}
+
+export function recordReviewResult(id, correct) {
+  const items = prog().review;
+  const item = items.find((x) => x.id === id);
+  if (!item) return;
+  const intervals = [1, 3, 7, 14, 30];
+  item.interval = correct ? Math.min(30, intervals[Math.min(intervals.indexOf(item.interval) + 1, intervals.length - 1)] || 3) : 1;
+  item.last = todayISO();
+  const due = new Date();
+  due.setDate(due.getDate() + item.interval);
+  item.due = due.toISOString().slice(0, 10);
+  if (correct) item.misses = Math.max(0, (item.misses || 1) - 1);
+  else item.misses = (item.misses || 0) + 1;
+  changed();
 }
 
 // ---- stickers ------------------------------------------------------------------

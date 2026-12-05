@@ -23,7 +23,7 @@ export function canPlay(game, lesson, cfg) {
  * Opens a game full screen. onExit(result|null) is called when the child leaves;
  * result = {correct, total, stars}.
  */
-export function openGame({ game, lesson, cfg, color, onExit, onReplay }) {
+export function openGame({ game, lesson, lessonKey = '', cfg, color, onExit, onReplay }) {
   const area = h('div', { class: 'game-area' });
   const dots = h('div', { class: 'round-dots' });
   let exited = false;
@@ -37,7 +37,7 @@ export function openGame({ game, lesson, cfg, color, onExit, onReplay }) {
   });
   attachMascot(el);
   const ctx = {
-    area, game, lesson, cfg, rng: rng(),
+    area, game, lesson, lessonKey: lessonKey || game.lessonKey || '', cfg, rng: rng(),
     setRounds(n) { dots.innerHTML = ''; for (let i = 0; i < n; i++) dots.appendChild(h('div', { class: 'rd' })); },
     mark(i, ok) {
       const d = dots.children[i];

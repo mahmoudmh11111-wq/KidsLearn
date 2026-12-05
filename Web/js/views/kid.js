@@ -9,6 +9,7 @@ import { speak } from '../speech.js';
 import { sfx } from '../sfx.js';
 import { parentGate } from './parent.js';
 import { attachMascot, greet } from '../fun.js';
+import { openGame } from '../games/index.js';
 
 // ---- progress helpers --------------------------------------------------------
 export function unitProgress(stageId, subjectId, unit, pid) {
@@ -109,6 +110,7 @@ export function viewHome(stageId) {
   const stage = getStage(stageId) || all[0];
   const p = store.activeProfile();
   const pr = store.prog();
+  const due = store.dueReviews();
   const tabs = all.length > 1 ? h('div', { class: 'stage-tabs' }, all.map((s) => h('button', { class: 'stage-tab' + (s.id === stage.id ? ' on' : ''), onclick: () => go('#/home/' + s.id) }, `${s.emoji || '🎒'} ${s.title}`))) : null;
 
   let cont = null;
@@ -133,10 +135,11 @@ export function viewHome(stageId) {
       h('div', { class: 'tile-progress' }, h('div', { style: { width: Math.round(sp.pct * 100) + '%' } })));
   });
   const g = ageGroup(p.age);
+  const reviewCard = due.length ? h('button', { class: 'continue-card review-card', onclick: () => startDailyReview(due, p) }, h('span', { class: 'ce' }, '🦉'), h('div', { class: 'ct' }, h('b', null, 'Ollie’s Memory Garden'), h('span', null, `${due.length} little things to practise · just a few minutes`)), h('span', { class: 'btn btn-yellow btn-small' }, '▶ Play')) : null;
   const el = screen({
     title: h('span', null, `Hi ${p.name}! `, h('span', { style: { fontSize: '.7em', color: 'var(--ink-soft)' } }, `${g.icon} ${g.level}`)),
     right: topRight(),
-    body: h('div', { class: 'wrap' }, tabs, cont, h('div', { class: 'subject-grid' }, tiles),
+    body: h('div', { class: 'wrap' }, tabs, reviewCard, cont, h('div', { class: 'subject-grid' }, tiles),
       h('div', { class: 'parent-note' }, h('button', { class: 'btn btn-white btn-small', onclick: () => parentGate(() => go('#/parent')) }, '🔒 Parent Zone'))),
   });
   // Ollie greets the child once per visit; tap him any time for jokes and owl facts.
@@ -144,6 +147,23 @@ export function viewHome(stageId) {
   const greetKey = 'kl.greeted.' + p.id;
   if (!sessionStorage.getItem(greetKey)) { sessionStorage.setItem(greetKey, '1'); greet(ollie, 'home'); }
   return el;
+}
+
+// A short, child-specific spaced-retrieval session. Questions are generated from
+// mistakes made in ordinary lessons and remain on this iPad only.
+function startDailyReview(items, profile) {
+  const questions = items.slice(0, 8).map((item) => ({
+    k: 'mc', reviewId: item.id, q: item.q, qi: item.qi,
+    o: item.o.map((o) => ({ ...o, c: !!o.c })),
+  }));
+  const cfg = ageGroup(profile.age);
+  const game = openGame({
+    game: { type: 'quiz', title: 'Ollie’s Memory Garden', icon: '🦉', questions, reviewMode: true },
+    lesson: { title: 'Ollie’s Memory Garden' }, cfg, color: profile.color,
+    onExit: () => go('#/home'),
+  });
+  document.getElementById('app').replaceChildren(game);
+  if (cfg.autoRead) speak(`Let's help Ollie remember! We have ${questions.length} things to practise.`);
 }
 
 // ---- units ----------------------------------------------------------------------

@@ -69,7 +69,7 @@ export async function viewExam(st, sub, u) {
     const questions = buildExam(unit, cfg);
     const game = openGame({
       game: { type: 'quiz', title: 'Unit quiz', icon: '🏆', questions, pool: answerPool(unit.lessons) },
-      lesson: unit.lessons[0], cfg, color: subject.color,
+      lesson: unit.lessons[0], lessonKey: ukey, cfg, color: subject.color,
       onExit: (result, replay) => {
         if (!result) return go(`#/u/${st}/${sub}/${u}`);
         const rec = store.recordExam(ukey, result.correct, result.total);
