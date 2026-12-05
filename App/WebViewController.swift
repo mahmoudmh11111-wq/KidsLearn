@@ -13,6 +13,12 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
     private var webView: WKWebView!
     private let speech = SpeechService()
     private let printer = PrintService()
+    private lazy var voice: VoicePlayer = {
+        let root = Bundle.main.url(forResource: "Web", withExtension: nil) ?? Bundle.main.bundleURL.appendingPathComponent("Web")
+        let player = VoicePlayer(webRoot: root)
+        player.onFinish = { [weak self] id, finished in self?.emit("voiceDone", ["id": id, "finished": finished]) }
+        return player
+    }()
     private lazy var oak: OakDownloader = {
         let downloader = OakDownloader()
         downloader.onEvent = { [weak self] name, value in self?.emit(name, value) }
@@ -119,6 +125,26 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
 
         case "stopSpeech":
             speech.stop()
+            reply(id, true)
+
+        // The natural voice, played by iOS (see VoicePlayer.swift).
+        case "voiceClip":
+            speech.stop()
+            voice.playClip(path: args["path"] as? String ?? "", id: args["uid"] as? String ?? "\(id)")
+            reply(id, true)
+
+        case "voicePiece":
+            guard let b64 = args["wav"] as? String, let data = Data(base64Encoded: b64) else { return fail(id, "Missing sound") }
+            speech.stop()
+            voice.addPiece(data, id: args["uid"] as? String ?? "\(id)", last: (args["last"] as? Bool) ?? false)
+            reply(id, true)
+
+        case "voiceEnd":
+            voice.endPieces(id: args["uid"] as? String ?? "")
+            reply(id, true)
+
+        case "voiceStop":
+            voice.stop()
             reply(id, true)
 
         case "voices":

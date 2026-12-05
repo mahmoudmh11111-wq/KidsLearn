@@ -511,24 +511,27 @@ function about() {
 
 export { unitProgress };
 
-/** "Test the voice" button: says two sentences and shows what happened (for fixing problems). */
+/** "Test the voice" button: tries a recorded clip and the live voice, and shows what happened. */
 function voiceTester() {
   const out = h('pre', { class: 'small no-emo', style: 'white-space:pre-wrap;margin:8px 0 0' });
   const show = (extra = '') => {
-    const a = window.__klAudio;
-    out.textContent = `Voice engine: ${engineState()}${voiceDiag.loadMs ? ` (ready in ${(voiceDiag.loadMs / 1000).toFixed(1)} s)` : ''}\n`
+    out.textContent = `Voice engine: ${engineState()}${voiceDiag.loadMs ? ` (ready in ${(voiceDiag.loadMs / 1000).toFixed(1)} s, warm-up ${(voiceDiag.warmMs / 1000).toFixed(1)} s)` : ''}\n`
       + `Recorded clips: ${voiceDiag.clips}\nLast spoken with: ${voiceDiag.lastPath || '—'}\n`
-      + `Problem: ${voiceDiag.lastError || 'none'}${extra}`;
+      + `Live voice speed: ${voiceDiag.lastSynth || '—'}\nProblem: ${voiceDiag.lastError || 'none'}${extra}`;
   };
   const btn = h('button', { class: 'btn small', onclick: async () => {
     startNaturalVoice();
     const { speak } = await import('../speech.js');
+    voiceDiag.lastError = '';
     show('\nTesting…');
-    await speak('Well done!');
-    const a = voiceDiag.lastPath;
-    const t = performance.now();
-    await speak('The little owl is learning to read with you today.');
-    show(`\nTest 1: ${a}\nTest 2: ${voiceDiag.lastPath}, ${((performance.now() - t) / 1000).toFixed(1)} s`);
+    let t = performance.now();
+    const r1 = await speak('Well done!');
+    const a = `${voiceDiag.lastPath}, ${r1 ? 'finished' : 'cut off'}, ${((performance.now() - t) / 1000).toFixed(1)} s`;
+    // A sentence that cannot be pre-recorded (it has the time in it), so the live voice must make it.
+    const now = new Date();
+    t = performance.now();
+    const r2 = await speak(`Ollie says the time is ${now.getHours()} ${String(now.getMinutes()).padStart(2, '0')}.`);
+    show(`\nTest 1 (recorded): ${a}\nTest 2 (live): ${voiceDiag.lastPath}, ${r2 ? 'finished' : 'cut off'}, ${((performance.now() - t) / 1000).toFixed(1)} s`);
   } }, '🔊 Test the voice');
   show();
   return h('div', null, btn, out);

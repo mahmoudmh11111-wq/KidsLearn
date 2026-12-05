@@ -21,6 +21,10 @@ async function load(b, threads) {
   ]);
   vocab = voc;
   session = await ort.InferenceSession.create(new Uint8Array(model), { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
+  // Warm-up: the very first run is much slower, so do it now instead of on the child's first sentence.
+  const t = performance.now();
+  await synth('Hi.', 'bf_emma', 1, 'en-gb');
+  self.postMessage({ type: 'warm', ms: Math.round(performance.now() - t), simd: typeof WebAssembly.validate === 'function' });
 }
 
 async function voice(name) {
