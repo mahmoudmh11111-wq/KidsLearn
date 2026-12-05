@@ -1,5 +1,6 @@
 // Parent Zone (behind a grown-ups-only question): videos, children, progress, lesson notes,
 // settings, content packs and backups.
+import { diag as voiceDiag, engineState, startNaturalVoice } from '../voice/natural.js';
 import { h, lessonKey, unitKey, formatBytes, plural, norm } from '../util.js';
 import { go } from '../nav.js';
 import { stages, getSubject, getUnitMeta, getUnit, validatePack, getPackErrors, getCatalog } from '../content.js';
@@ -424,7 +425,8 @@ function settingsView() {
   return h('div', { class: 'panel' },
     h('h2', null, '⚙️ Settings'),
     h('div', { class: 'field' }, h('label', null, '🎙️ Reading voice'), seg('voice', [['natural', '✨ Natural voice'], ['ipad', '📱 iPad voice']]),
-      h('p', { class: 'small' }, 'The natural voice works offline and sounds like a real person. Ollie gets his own voice too.')),
+      h('p', { class: 'small' }, 'The natural voice works offline and sounds like a real person. Ollie gets his own voice too.'),
+      voiceTester()),
     h('div', { class: 'field' }, h('label', null, '🗣️ Reading voice speed'), seg('speechRate', [[0.36, '🐢 Slow'], [0.42, '🙂 Normal'], [0.5, '🐇 Faster']]),
       h('div', null, h('button', { class: 'btn btn-yellow btn-small', onclick: () => speak('Hello! I will read the lessons to you.') }, '🔊 Test voice'))),
     h('div', { class: 'field' }, h('label', null, 'Accent'), seg('accent', [['en-GB', '🇬🇧 British (like Oak)'], ['en-US', '🇺🇸 American']])),
@@ -508,3 +510,26 @@ function about() {
 }
 
 export { unitProgress };
+
+/** "Test the voice" button: says two sentences and shows what happened (for fixing problems). */
+function voiceTester() {
+  const out = h('pre', { class: 'small no-emo', style: 'white-space:pre-wrap;margin:8px 0 0' });
+  const show = (extra = '') => {
+    const a = window.__klAudio;
+    out.textContent = `Voice engine: ${engineState()}${voiceDiag.loadMs ? ` (ready in ${(voiceDiag.loadMs / 1000).toFixed(1)} s)` : ''}\n`
+      + `Recorded clips: ${voiceDiag.clips}\nLast spoken with: ${voiceDiag.lastPath || '—'}\n`
+      + `Problem: ${voiceDiag.lastError || 'none'}${extra}`;
+  };
+  const btn = h('button', { class: 'btn small', onclick: async () => {
+    startNaturalVoice();
+    const { speak } = await import('../speech.js');
+    show('\nTesting…');
+    await speak('Well done!');
+    const a = voiceDiag.lastPath;
+    const t = performance.now();
+    await speak('The little owl is learning to read with you today.');
+    show(`\nTest 1: ${a}\nTest 2: ${voiceDiag.lastPath}, ${((performance.now() - t) / 1000).toFixed(1)} s`);
+  } }, '🔊 Test the voice');
+  show();
+  return h('div', null, btn, out);
+}

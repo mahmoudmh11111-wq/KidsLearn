@@ -29,6 +29,7 @@ export function speak(text, opts = {}) {
   if (s.voice !== 'ipad') {
     call('stopSpeech').catch(() => {});
     return sayNatural(clean, { who: opts.who || (s.accent === 'en-US' ? 'heart' : 'emma'), rate: opts.who === 'ollie' ? undefined : (opts.rate || s.speechRate) })
+      .catch(() => null)
       .then((r) => {
         if (r !== null) return r;
         if (current !== id) return false;

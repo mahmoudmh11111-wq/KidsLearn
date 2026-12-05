@@ -34,10 +34,6 @@ final class AppSchemeHandler: NSObject, WKURLSchemeHandler {
                         "Content-Length": String(data.count),
                         "Cache-Control": "no-cache",
                         "Access-Control-Allow-Origin": "*",
-                        // Lets the natural voice use several processor cores (needs cross-origin isolation).
-                        "Cross-Origin-Opener-Policy": "same-origin",
-                        "Cross-Origin-Embedder-Policy": "require-corp",
-                        "Cross-Origin-Resource-Policy": "same-origin",
                     ]
                     let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: headers)!
                     urlSchemeTask.didReceive(response)

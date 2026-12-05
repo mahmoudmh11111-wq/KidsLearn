@@ -13,6 +13,7 @@ export const VOICES = {
 };
 
 let pack = null;          // { e: Set, o: Set }
+export const diag = { lastError: '', clips: 0, loadMs: 0, lastPath: '' };
 let worker = null;
 let engine = 'off';       // off | loading | ready | failed
 let engineReady = null;
@@ -29,29 +30,31 @@ function remember(map, key, value, max) {
 export function startNaturalVoice() {
   if (!pack) {
     pack = fetch(ROOT + 'voice/pack.json').then((r) => (r.ok ? r.json() : {}))
-      .then((m) => ({ e: new Set(m.e || []), o: new Set(m.o || []) }))
+      .then((m) => { diag.clips = (m.e || []).length + (m.o || []).length; return { e: new Set(m.e || []), o: new Set(m.o || []) }; })
       .catch(() => ({ e: new Set(), o: new Set() }));
   }
   if (engine === 'off') {
     engine = 'loading';
+    const t0 = performance.now();
     engineReady = new Promise((resolve) => {
       try {
         worker = new Worker(new URL('./kokoroWorker.js', import.meta.url), { type: 'module' });
       } catch { engine = 'failed'; resolve(false); return; }
       worker.onmessage = (e) => {
         const m = e.data;
-        if (m.type === 'ready') { engine = 'ready'; resolve(true); return; }
-        if (m.type === 'error' && !m.id) { engine = 'failed'; console.warn('Natural voice could not start:', m.error); resolve(false); return; }
+        if (m.type === 'ready') { engine = 'ready'; diag.loadMs = Math.round(performance.now() - t0); resolve(true); return; }
+        if (m.type === 'error' && !m.id) { engine = 'failed'; diag.lastError = 'start: ' + m.error; console.warn('Natural voice could not start:', m.error); resolve(false); return; }
+        if (m.type === 'error') diag.lastError = 'speak: ' + m.error;
         const job = jobs.get(m.id);
         if (!job) return;
         if (m.type === 'chunk') job.onChunk(m.pcm);
         else if (m.type === 'error') job.failed = true;
         else if (m.type === 'done') { jobs.delete(m.id); job.onDone(); }
       };
-      worker.onerror = (e) => { console.warn('Natural voice worker error:', e.message); if (engine !== 'ready') { engine = 'failed'; resolve(false); } };
-      // Several cores when the page is cross-origin isolated (the app sets the headers), else one.
-      const threads = self.crossOriginIsolated ? Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1)) : 1;
-      worker.postMessage({ type: 'init', base: ROOT, threads });
+      worker.onerror = (e) => { diag.lastError = 'worker: ' + (e.message || 'failed to load'); if (engine !== 'ready') { engine = 'failed'; resolve(false); } };
+      // If it has not started within 45 s, give up so the iPad voice takes over (never stay silent).
+      setTimeout(() => { if (engine === 'loading') { engine = 'failed'; diag.lastError = diag.lastError || 'start: timed out'; resolve(false); } }, 45000);
+      worker.postMessage({ type: 'init', base: ROOT, threads: 1 });
     });
   }
   return engineReady;
@@ -100,6 +103,10 @@ export async function sayNatural(text, { who = 'emma', rate } = {}) {
   const a = audio();
   if (!a) return null;
   startNaturalVoice();
+  if (a.state !== 'running') {
+    try { await Promise.race([a.resume(), new Promise((r) => setTimeout(r, 400))]); } catch {}
+    if (a.state !== 'running') { diag.lastPath = 'ipad (sound not started: ' + a.state + ')'; return null; }
+  }
   const token = {};
   let stopped = false;
   const sources = [];
@@ -115,17 +122,14 @@ export async function sayNatural(text, { who = 'emma', rate } = {}) {
   try { buffer = await clipFor(who, text); } catch {}
   if (!buffer && liveCache.has(liveKey)) { buffer = liveCache.get(liveKey); rateValue = v.playbackRate; }
   if (!still()) return false;
-  if (buffer) return playBuffer(a, buffer, rateValue, sources, stop, token);
+  if (buffer) { diag.lastPath = rateValue === 1 ? 'recorded clip' : 'natural (repeat)'; return playBuffer(a, buffer, rateValue, sources, stop, token); }
 
   // 2. Live: Kokoro on the iPad, played sentence by sentence as each is ready.
-  if (engine === 'loading') {
-    const ok = await Promise.race([engineReady, new Promise((r) => setTimeout(() => r('slow'), 8000))]);
-    if (ok !== true) return still() ? null : false;
-  }
-  if (engine !== 'ready') return null;
+  if (engine !== 'ready') { diag.lastPath = 'ipad (natural voice ' + engine + ')'; return null; } // still loading or failed
   if (!still()) return false;
 
   return new Promise((resolve) => {
+    diag.lastPath = 'natural (live)';
     const id = 'v' + Math.random().toString(36).slice(2);
     const all = [];
     let nextStart = a.currentTime + 0.03;
@@ -156,6 +160,7 @@ export async function sayNatural(text, { who = 'emma', rate } = {}) {
         maybeEnd();
       },
     });
+    setTimeout(() => { if (!all.length && !finished) { worker.postMessage({ type: 'cancel', id }); jobs.delete(id); diag.lastError = 'speak: too slow'; finish(still() ? null : false); } }, 15000);
     worker.postMessage({ type: 'speak', id, text, voice: v.voice, speed, lang: v.lang });
   });
 }
@@ -172,6 +177,8 @@ function playBuffer(a, buffer, rateValue, sources, stop, token) {
     playing.stop = () => { stop(); end(false); };
     src.onended = () => end(true);
     src.start();
+    // Safety: finish even if the sound engine never reports the end.
+    setTimeout(() => end(true), (buffer.duration / rateValue) * 1000 + 1500);
   });
 }
 
