@@ -126,23 +126,28 @@ jobs:
           node -e "const fs=require('fs');const l=(d)=>fs.readdirSync('Web/voice/'+d).filter(f=>f.endsWith('.mp3')).map(f=>f.slice(0,-4)).sort();fs.writeFileSync('Web/voice/pack.json',JSON.stringify({e:l('e'),o:l('o')}));console.log('clips:',l('e').length,'+',l('o').length)"
           du -sh Web/voice Web/tts
 
+      # ONNX Runtime (MIT) runs the natural voice natively: Microsoft's prebuilt iOS library.
+      - name: Get ONNX Runtime for iOS
+        run: |
+          mkdir -p Vendor && cd Vendor
+          curl -sSfL --retry 3 -o ort.zip https://download.onnxruntime.ai/pod-archive-onnxruntime-c-1.24.2.zip
+          shasum -a 256 ort.zip
+          unzip -q ort.zip && rm ort.zip
+          find . -maxdepth 4 | head -40
+          x=$(find . -maxdepth 3 -name onnxruntime.xcframework | head -1)
+          [ "$x" = "./onnxruntime.xcframework" ] || mv "$x" ./onnxruntime.xcframework
+          h=$(find onnxruntime.xcframework -name onnxruntime_c_api.h | head -1)
+          mkdir -p include && cp "$(dirname "$h")"/*.h include/
+          ls include
+          bin=$(find onnxruntime.xcframework -path '*ios-arm64/*' -type f \( -name onnxruntime -o -name '*.a' \) | head -1)
+          file "$bin"
+          if file "$bin" | grep -q dynamically; then sed -i '' 's/embed: false/embed: true/' ../project.yml; echo "dynamic library: embedding it"; fi
+
       - name: Install XcodeGen
         run: brew install xcodegen
 
       - name: Generate Xcode project
         run: xcodegen generate
-
-      # ONNX Runtime (natural voice engine) comes from Swift Package Manager; fetch it first, with retries.
-      - name: Fetch app packages
-        env:
-          GIT_TERMINAL_PROMPT: "0"
-        run: |
-          git ls-remote --tags https://github.com/microsoft/onnxruntime-swift-package-manager.git | tail -3
-          for i in 1 2 3; do
-            xcodebuild -resolvePackageDependencies -project KidsLearn.xcodeproj -scheme KidsLearn -derivedDataPath build \
-              -scmProvider system && break
-            echo "retry $i"; sleep 20
-          done
 
       - name: Build app (unsigned)
         run: |

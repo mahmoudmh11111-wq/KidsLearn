@@ -9,11 +9,6 @@ settings:
     SWIFT_VERSION: "5.0"
     MARKETING_VERSION: "1.0.0"
     CURRENT_PROJECT_VERSION: "1"
-# ONNX Runtime runs the natural voice model natively (App/KokoroEngine.swift). MIT licence.
-packages:
-  onnxruntime:
-    url: https://github.com/microsoft/onnxruntime-swift-package-manager.git
-    from: 1.20.0
 targets:
   KidsLearn:
     type: application
@@ -25,9 +20,11 @@ targets:
       - path: Web
         type: folder
         buildPhase: resources
+    # ONNX Runtime (MIT) runs the natural voice model natively (App/KokoroEngine.swift).
+    # Microsoft's prebuilt iOS library is downloaded into Vendor/ by the build workflow.
     dependencies:
-      - package: onnxruntime
-        product: onnxruntime
+      - framework: Vendor/onnxruntime.xcframework
+        embed: false
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.kidslearn.app
@@ -35,6 +32,9 @@ targets:
         TARGETED_DEVICE_FAMILY: "1,2"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         CODE_SIGN_STYLE: Automatic
+        SWIFT_OBJC_BRIDGING_HEADER: App/KidsLearn-Bridging-Header.h
+        HEADER_SEARCH_PATHS: $(SRCROOT)/Vendor/include
+        OTHER_LDFLAGS: -lc++ -framework CoreML -framework Accelerate
     info:
       path: App/Info.plist
       properties:

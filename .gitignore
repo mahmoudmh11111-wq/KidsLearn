@@ -7,3 +7,4 @@ tools/cache/
 node_modules/
 Web/tts/model.onnx
 Web/voice/
+Vendor/

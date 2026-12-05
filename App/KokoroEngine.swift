@@ -1,14 +1,15 @@
 import Foundation
-import OnnxRuntimeBindings
 
-/// The natural voice model (Kokoro-82M, Apache-2.0) run natively with ONNX Runtime on several
-/// processor cores — much faster than inside the web view. The page turns text into the model's
-/// sound ids (phonemes); this turns ids into speech and hands each sentence to VoicePlayer.
+/// The natural voice model (Kokoro-82M, Apache-2.0) run natively with ONNX Runtime (MIT, Microsoft's
+/// prebuilt iOS library, fetched during the build) on several processor cores — much faster than
+/// inside the web view. The page turns text into the model's sound ids (phonemes); this turns ids into
+/// speech and hands each sentence to VoicePlayer. Uses ONNX Runtime's C interface.
 final class KokoroEngine {
     enum Failure: LocalizedError {
-        case notLoaded, noAudio, missingVoice(String)
+        case ort(String), notLoaded, noAudio, missingVoice(String)
         var errorDescription: String? {
             switch self {
+            case .ort(let m): return "Voice engine: \(m)"
             case .notLoaded: return "Voice model not loaded"
             case .noAudio: return "The voice model gave no sound"
             case .missingVoice(let v): return "Missing voice \(v)"
@@ -18,13 +19,23 @@ final class KokoroEngine {
 
     private let root: URL
     private let work = DispatchQueue(label: "KidsLearn.kokoro", qos: .userInitiated)
-    private var env: ORTEnv?
-    private var session: ORTSession?
+    private let api: OrtApi = OrtGetApiBase().pointee.GetApi(UInt32(ORT_API_VERSION)).pointee
+    private var env: OpaquePointer?
+    private var session: OpaquePointer?
+    private var memory: OpaquePointer?
     private var voices: [String: [Float]] = [:]
     private let lock = NSLock()
     private var generation = 0
+    private var loaded = false
 
     init(webRoot: URL) { root = webRoot }
+
+    private func check(_ status: OpaquePointer?) throws {
+        guard let status = status else { return }
+        let message = String(cString: api.GetErrorMessage(status))
+        api.ReleaseStatus(status)
+        throw Failure.ort(message)
+    }
 
     /// Loads the model (once) and does a short warm-up run. Calls back on the main thread with seconds taken.
     func load(_ done: @escaping (Result<Double, Error>) -> Void) {
@@ -32,15 +43,18 @@ final class KokoroEngine {
             let start = Date()
             do {
                 if self.session == nil {
-                    let env = try ORTEnv(loggingLevel: .warning)
-                    let options = try ORTSessionOptions()
+                    try self.check(self.api.CreateEnv(ORT_LOGGING_LEVEL_WARNING, "kidslearn", &self.env))
+                    var options: OpaquePointer?
+                    try self.check(self.api.CreateSessionOptions(&options))
+                    defer { self.api.ReleaseSessionOptions(options) }
                     let cores = max(1, min(4, ProcessInfo.processInfo.activeProcessorCount - 1))
-                    try options.setIntraOpNumThreads(Int32(cores))
-                    try options.setGraphOptimizationLevel(.all)
+                    try self.check(self.api.SetIntraOpNumThreads(options, Int32(cores)))
+                    try self.check(self.api.SetSessionGraphOptimizationLevel(options, ORT_ENABLE_ALL))
+                    try self.check(self.api.CreateCpuMemoryInfo(OrtArenaAllocator, OrtMemTypeDefault, &self.memory))
                     let path = self.root.appendingPathComponent("tts/model.onnx").path
-                    self.session = try ORTSession(env: env, modelPath: path, sessionOptions: options)
-                    self.env = env
+                    try self.check(self.api.CreateSession(self.env, path, options, &self.session))
                     _ = try self.synth([50, 83, 156, 4], voice: "bf_emma", speed: 1) // warm-up
+                    self.lock.lock(); self.loaded = true; self.lock.unlock()
                 }
                 let seconds = Date().timeIntervalSince(start)
                 DispatchQueue.main.async { done(.success(seconds)) }
@@ -49,8 +63,6 @@ final class KokoroEngine {
             }
         }
     }
-
-    var isLoaded: Bool { session != nil }
 
     /// Stops any speech still being made.
     func cancel() {
@@ -65,6 +77,7 @@ final class KokoroEngine {
         let current = { () -> Bool in self.lock.lock(); defer { self.lock.unlock() }; return self.generation == mine }
         work.async {
             var made = 0
+            var lastError = "No speech made"
             for (i, ids) in sentences.enumerated() {
                 guard current() else { return }
                 do {
@@ -74,13 +87,10 @@ final class KokoroEngine {
                     let last = i == sentences.count - 1
                     DispatchQueue.main.async { if current() { onPiece(wav, last) } }
                 } catch {
-                    if made == 0 {
-                        DispatchQueue.main.async { if current() { onFail(error.localizedDescription) } }
-                        return
-                    }
+                    lastError = error.localizedDescription
                 }
             }
-            if made == 0 { DispatchQueue.main.async { if current() { onFail("No speech made") } } }
+            if made == 0 { DispatchQueue.main.async { if current() { onFail(lastError) } } }
         }
     }
 
@@ -99,26 +109,58 @@ final class KokoroEngine {
         return Array(all[(r * 256)..<(r * 256 + 256)])
     }
 
+    /// An ORT tensor over its own copy of the values; free `buffer` after releasing the value.
+    private func tensor<T>(_ values: [T], shape: [Int64], type: ONNXTensorElementDataType) throws -> (OpaquePointer?, UnsafeMutableRawPointer) {
+        let bytes = values.count * MemoryLayout<T>.stride
+        let buffer = UnsafeMutableRawPointer.allocate(byteCount: max(bytes, 1), alignment: 16)
+        values.withUnsafeBytes { buffer.copyMemory(from: $0.baseAddress!, byteCount: bytes) }
+        var value: OpaquePointer?
+        do {
+            try shape.withUnsafeBufferPointer { dims in
+                try check(api.CreateTensorWithDataAsOrtValue(memory, buffer, bytes, dims.baseAddress, dims.count, type, &value))
+            }
+        } catch {
+            buffer.deallocate()
+            throw error
+        }
+        return (value, buffer)
+    }
+
+    /// Runs the model on one sentence of sound ids. Must be called on `work`.
     private func synth(_ tokens: [Int64], voice: String, speed: Float) throws -> [Float] {
-        guard let session = session else { throw Failure.notLoaded }
+        guard session != nil else { throw Failure.notLoaded }
         let body = Array(tokens.prefix(500))
         guard !body.isEmpty else { throw Failure.noAudio }
-        var ids: [Int64] = [0] + body + [0]
-        var styleRow = try style(voice, row: body.count - 1)
-        var sp = speed
-        let tokenValue = try ORTValue(tensorData: NSMutableData(bytes: &ids, length: ids.count * MemoryLayout<Int64>.size),
-                                      elementType: .int64, shape: [1, NSNumber(value: ids.count)])
-        let styleValue = try ORTValue(tensorData: NSMutableData(bytes: &styleRow, length: 256 * MemoryLayout<Float>.size),
-                                      elementType: .float, shape: [1, 256])
-        let speedValue = try ORTValue(tensorData: NSMutableData(bytes: &sp, length: MemoryLayout<Float>.size),
-                                      elementType: .float, shape: [1])
-        let outputs = try session.run(withInputs: ["tokens": tokenValue, "style": styleValue, "speed": speedValue],
-                                      outputNames: ["audio"], runOptions: nil)
-        guard let audio = outputs["audio"] else { throw Failure.noAudio }
-        let data = try audio.tensorData() as Data
-        let pcm: [Float] = data.withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }
-        if pcm.isEmpty { throw Failure.noAudio }
-        return pcm
+        let ids: [Int64] = [0] + body + [0]
+        let styleRow = try style(voice, row: body.count - 1)
+
+        let (tokenTensor, tokenBuf) = try tensor(ids, shape: [1, Int64(ids.count)], type: ONNX_TENSOR_ELEMENT_DATA_TYPE_INT64)
+        defer { api.ReleaseValue(tokenTensor); tokenBuf.deallocate() }
+        let (styleTensor, styleBuf) = try tensor(styleRow, shape: [1, 256], type: ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT)
+        defer { api.ReleaseValue(styleTensor); styleBuf.deallocate() }
+        let (speedTensor, speedBuf) = try tensor([speed], shape: [1], type: ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT)
+        defer { api.ReleaseValue(speedTensor); speedBuf.deallocate() }
+
+        let names = ["tokens", "style", "speed", "audio"].map { strdup($0) }
+        defer { names.forEach { free($0) } }
+        let inNames: [UnsafePointer<CChar>?] = names[0..<3].map { UnsafePointer($0) }
+        let outNames: [UnsafePointer<CChar>?] = [UnsafePointer(names[3])]
+        let inputs: [OpaquePointer?] = [tokenTensor, styleTensor, speedTensor]
+        var output: OpaquePointer?
+        try check(api.Run(session, nil, inNames, inputs, 3, outNames, 1, &output))
+        defer { api.ReleaseValue(output) }
+
+        var info: OpaquePointer?
+        try check(api.GetTensorTypeAndShape(output, &info))
+        var count = 0
+        let countStatus = api.GetTensorShapeElementCount(info, &count)
+        api.ReleaseTensorTypeAndShapeInfo(info)
+        try check(countStatus)
+        var data: UnsafeMutableRawPointer?
+        try check(api.GetTensorMutableData(output, &data))
+        guard let data = data, count > 0 else { throw Failure.noAudio }
+        let floats = data.bindMemory(to: Float.self, capacity: count)
+        return Array(UnsafeBufferPointer(start: floats, count: count))
     }
 
     /// 16-bit mono WAV.
