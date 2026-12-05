@@ -19,7 +19,7 @@ final class KokoroEngine {
 
     private let root: URL
     private let work = DispatchQueue(label: "KidsLearn.kokoro", qos: .userInitiated)
-    private let api: OrtApi = OrtGetApiBase().pointee.GetApi(UInt32(ORT_API_VERSION)).pointee
+    private let api: OrtApi = OrtGetApiBase().pointee.GetApi(UInt32(ORT_API_VERSION))!.pointee
     private var env: OpaquePointer?
     private var session: OpaquePointer?
     private var memory: OpaquePointer?
@@ -32,7 +32,7 @@ final class KokoroEngine {
 
     private func check(_ status: OpaquePointer?) throws {
         guard let status = status else { return }
-        let message = String(cString: api.GetErrorMessage(status))
+        let message = api.GetErrorMessage(status).map { String(cString: $0) } ?? "unknown error"
         api.ReleaseStatus(status)
         throw Failure.ort(message)
     }
@@ -141,10 +141,10 @@ final class KokoroEngine {
         let (speedTensor, speedBuf) = try tensor([speed], shape: [1], type: ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT)
         defer { api.ReleaseValue(speedTensor); speedBuf.deallocate() }
 
-        let names = ["tokens", "style", "speed", "audio"].map { strdup($0) }
+        let names: [UnsafeMutablePointer<CChar>?] = ["tokens", "style", "speed", "audio"].map { (name: String) -> UnsafeMutablePointer<CChar>? in strdup(name) }
         defer { names.forEach { free($0) } }
-        let inNames: [UnsafePointer<CChar>?] = names[0..<3].map { UnsafePointer($0) }
-        let outNames: [UnsafePointer<CChar>?] = [UnsafePointer(names[3])]
+        let inNames: [UnsafePointer<CChar>?] = names[0..<3].map { UnsafePointer<CChar>($0) }
+        let outNames: [UnsafePointer<CChar>?] = [UnsafePointer<CChar>(names[3])]
         let inputs: [OpaquePointer?] = [tokenTensor, styleTensor, speedTensor]
         var output: OpaquePointer?
         try check(api.Run(session, nil, inNames, inputs, 3, outNames, 1, &output))
