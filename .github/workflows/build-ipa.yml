@@ -24,7 +24,7 @@ jobs:
     # Intel Macs are picked up straight away; GitHub's Apple-chip Macs (macos-15 / macos-26)
     # were too busy for the first builds and the jobs were dropped after 15 minutes in the queue.
     runs-on: macos-15-intel
-    timeout-minutes: 60
+    timeout-minutes: 120
     env:
       VERSION: 1.0.${{ github.run_number }}
     steps:
@@ -44,6 +44,43 @@ jobs:
 
       - name: Run unit tests
         run: for t in tests/*.test.mjs; do node --experimental-default-type=module "$t"; done
+
+      # The natural voice (Kokoro-82M, Apache-2.0) is too big for the repo, so it is fetched here
+      # and checked against its known fingerprint.
+      - name: Cache natural voice model
+        uses: actions/cache@v4
+        with:
+          path: tools/cache
+          key: kokoro-v1.0-int8
+
+      - name: Get natural voice model
+        run: |
+          mkdir -p tools/cache
+          base=https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0
+          [ -f tools/cache/kokoro.onnx ] || curl -sSfL -o tools/cache/kokoro.onnx $base/kokoro-v1.0.int8.onnx
+          [ -f tools/cache/voices.bin ] || curl -sSfL -o tools/cache/voices.bin $base/voices-v1.0.bin
+          echo "6e742170d309016e5891a994e1ce1559c702a2ccd0075e67ef7157974f6406cb  tools/cache/kokoro.onnx" | shasum -a 256 -c
+          echo "bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d  tools/cache/voices.bin" | shasum -a 256 -c
+          rm -f Web/tts/model.onnx && cp tools/cache/kokoro.onnx Web/tts/model.onnx
+
+      # Common phrases (praise, Ollie, stories, key words) are recorded once so they play instantly.
+      # Clips are cached, so only new or changed phrases are recorded on later builds.
+      - name: Cache recorded phrases
+        uses: actions/cache@v4
+        with:
+          path: Web/voice
+          key: voice-pack-${{ hashFiles('Web/content/**/*.json', 'Web/js/**/*.js', 'tools/voice-pack.py') }}
+          restore-keys: voice-pack-
+
+      - name: Record common phrases in the natural voice
+        continue-on-error: true   # without the clips the app still speaks everything live
+        run: |
+          brew list ffmpeg >/dev/null 2>&1 || brew install ffmpeg
+          python3 -m venv /tmp/venv
+          /tmp/venv/bin/pip install -q kokoro-onnx soundfile
+          node tools/voice-corpus.mjs > /tmp/corpus.json
+          /tmp/venv/bin/python tools/voice-pack.py /tmp/corpus.json tools/cache/kokoro.onnx tools/cache/voices.bin
+          du -sh Web/voice Web/tts
 
       - name: Install XcodeGen
         run: brew install xcodegen

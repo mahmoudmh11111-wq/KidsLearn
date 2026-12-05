@@ -1,5 +1,7 @@
-// Reading aloud. Uses the iPad's own voices through the app, or the browser's voices.
+// Reading aloud. Uses the natural voice (recorded clips + Kokoro on the iPad, see voice/natural.js);
+// the iPad's own voice is only a fallback, or chosen in Parent Zone → Settings.
 import { call, on } from './bridge.js';
+import { sayNatural, stopNatural, startNaturalVoice } from './voice/natural.js';
 import { speakable, uid } from './util.js';
 import { settings } from './store.js';
 
@@ -24,6 +26,20 @@ export function speak(text, opts = {}) {
   if (current && waiting.has(current)) { waiting.get(current)(false); waiting.delete(current); }
   current = id;
   const s = settings();
+  if (s.voice !== 'ipad') {
+    call('stopSpeech').catch(() => {});
+    return sayNatural(clean, { who: opts.who || (s.accent === 'en-US' ? 'heart' : 'emma'), rate: opts.who === 'ollie' ? undefined : (opts.rate || s.speechRate) })
+      .then((r) => {
+        if (r !== null) return r;
+        if (current !== id) return false;
+        return appleSpeak(clean, id, opts, s); // natural voice unavailable: use the iPad voice
+      });
+  }
+  stopNatural();
+  return appleSpeak(clean, id, opts, s);
+}
+
+function appleSpeak(clean, id, opts, s) {
   return new Promise((resolve) => {
     waiting.set(id, resolve);
     call('speak', { text: clean, uid: id, rate: opts.rate || s.speechRate, pitch: opts.pitch || 1.05, lang: s.accent })
@@ -46,5 +62,11 @@ export async function speakAll(lines) {
 export function stopSpeaking() {
   if (current && waiting.has(current)) { waiting.get(current)(false); waiting.delete(current); }
   current = null;
+  stopNatural();
   return call('stopSpeech').catch(() => {});
+}
+
+/** Starts loading the natural voice early (called once the app is on screen). */
+export function warmUpVoice() {
+  if (settings().voice !== 'ipad') startNaturalVoice();
 }

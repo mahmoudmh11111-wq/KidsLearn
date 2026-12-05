@@ -5,3 +5,5 @@ Payload/
 .DS_Store
 tools/cache/
 node_modules/
+Web/tts/model.onnx
+Web/voice/

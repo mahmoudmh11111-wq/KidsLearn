@@ -12,6 +12,7 @@ import { viewParent } from './views/parent.js';
 import { studioScreen, viewDrawings } from './views/studio.js';
 import { startEmoji } from './emoji.js';
 import './fun.js';
+import { warmUpVoice } from './speech.js';
 
 const app = document.getElementById('app');
 startEmoji(app, document.getElementById('layer'));
@@ -72,6 +73,8 @@ async function boot() {
   on('inboxChanged', () => toast('📥 New video received. Open the Parent Zone > Videos to match it to a lesson.', 4000));
   on('packAdded', () => toast('📦 New content pack added. It will appear after the app restarts.', 4000));
   render();
+  // Load the natural voice once the first screen is up (it takes a moment on the iPad).
+  setTimeout(warmUpVoice, 1200);
 }
 
 boot();

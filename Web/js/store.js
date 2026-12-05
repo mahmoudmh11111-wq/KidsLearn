@@ -3,6 +3,7 @@ import { call, loadSavedState } from './bridge.js';
 import { debounce, uid, todayISO } from './util.js';
 
 const DEFAULT_SETTINGS = {
+  voice: 'natural',     // 'natural' (Kokoro voice, works offline) or 'ipad' (the iPad's own voice)
   speechRate: 0.42,      // iPad voice speed (0.5 = normal adult speed)
   accent: 'en-GB',       // Oak lessons use British English
   sounds: true,

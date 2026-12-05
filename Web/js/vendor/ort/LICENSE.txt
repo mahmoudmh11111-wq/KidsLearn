@@ -1,0 +1,5 @@
+onnxruntime-web 1.31.1 — Copyright (c) Microsoft Corporation. MIT License.
+https://github.com/microsoft/onnxruntime/blob/main/LICENSE
+
+Kokoro-82M voice model (Web/tts/model.onnx, downloaded at build time) and voices — Apache License 2.0, https://github.com/hexgrad/kokoro
+ONNX export: https://github.com/thewh1teagle/kokoro-onnx (MIT)

@@ -100,6 +100,30 @@ kept in the app's own folder, so they stay when you install a new version of the
   from each lesson's own questions and key words.
 * **App icon:** `App/Assets.xcassets/AppIcon.appiconset/AppIcon.png` (owl reading, 1024 px).
 
+## Natural voice
+
+The app no longer relies on the iPad's built-in voice. It reads aloud with **Kokoro-82M** (Apache 2.0),
+a neural voice that runs fully on the iPad, offline:
+
+- **Recorded clips** (`Web/voice/`, made during the GitHub build by `tools/voice-pack.py`): praise, app
+  phrases, Ollie's lines, lesson stories and key words — these play instantly. Only new phrases are
+  recorded on later builds (cached). The list comes from `tools/voice-corpus.mjs`.
+- **Live voice** (`Web/js/voice/`): any other sentence is spoken by Kokoro in a background worker
+  (onnxruntime-web + phonemizer.js), sentence by sentence. Recently spoken sentences are kept, so a
+  second tap is instant.
+- Voices: **Emma** (British, lessons), **Heart** (American accent setting), **Ollie** (a bright voice
+  pitched up like a little owl).
+- The model (`Web/tts/model.onnx`, 92 MB) is downloaded during the build and checked against its
+  fingerprint; it is not stored in the repository.
+- Parent Zone → Settings → Reading voice can switch back to the iPad voice. If the natural voice
+  cannot start, the app uses the iPad voice automatically.
+
+## Ollie
+
+Ollie is a fluffy 3D owl made from picture layers in `Web/img/ollie/` (body, head, wings, eyes, beak,
+furry eyelids), animated with GSAP in `Web/js/ollie.js`: blinking, eyes that follow the child's finger,
+head turns, a talking/eating beak, flapping wings, happy / grumpy / surprised / sleepy faces and naps.
+
 ## Download from Oak (inside the app)
 
 Parent Zone › **⬇️ Download from Oak** gets lesson videos and their captions straight from Oak

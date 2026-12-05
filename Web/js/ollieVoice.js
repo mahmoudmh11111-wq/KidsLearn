@@ -1,6 +1,6 @@
 // Ollie's voice: owl hoots, happy trills, munching and grumbling noises (synthesised with Web Audio,
 // no files), cartoon babble for giggles and grumbles (gibberish-voice, MIT), and real words through
-// the iPad's speech voice, pitched up so it sounds like a little owl.
+// a natural Kokoro voice pitched up so it sounds like a little owl (see voice/natural.js).
 import { audio } from './sfx.js';
 import { settings } from './store.js';
 import { speak as tts } from './speech.js';
@@ -104,5 +104,5 @@ export const owl = {
 export function ollieSpeak(text, { pitch = 1.42, rate } = {}) {
   const clean = String(text).replace(/[^\p{L}\p{N}\s!?.,'-]/gu, '').trim();
   if (!clean) return Promise.resolve();
-  return tts(clean, { pitch, rate });
+  return tts(clean, { pitch, rate, who: 'ollie' });
 }
