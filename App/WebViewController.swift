@@ -13,6 +13,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
     private var webView: WKWebView!
     private let speech = SpeechService()
     private let printer = PrintService()
+    private lazy var kokoro = KokoroEngine(webRoot: Bundle.main.url(forResource: "Web", withExtension: nil) ?? Bundle.main.bundleURL.appendingPathComponent("Web"))
     private lazy var voice: VoicePlayer = {
         let root = Bundle.main.url(forResource: "Web", withExtension: nil) ?? Bundle.main.bundleURL.appendingPathComponent("Web")
         let player = VoicePlayer(webRoot: root)
@@ -144,7 +145,30 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
             reply(id, true)
 
         case "voiceStop":
+            kokoro.cancel()
             voice.stop()
+            reply(id, true)
+
+        // Natural voice made natively: the page sends sound ids per sentence, the app makes and plays them.
+        case "kokoroLoad":
+            kokoro.load { [weak self] result in
+                switch result {
+                case .success(let seconds): self?.reply(id, ["seconds": seconds])
+                case .failure(let error): self?.fail(id, error.localizedDescription)
+                }
+            }
+
+        case "kokoroSpeak":
+            let uid = args["uid"] as? String ?? "\(id)"
+            let sentences = (args["sentences"] as? [[NSNumber]] ?? []).map { $0.map { $0.int64Value } }
+            let voiceName = args["voice"] as? String ?? "bf_emma"
+            let speed = (args["speed"] as? NSNumber)?.floatValue ?? 0.92
+            let pitch = (args["pitch"] as? NSNumber)?.doubleValue ?? 1
+            speech.stop()
+            voice.stop()
+            kokoro.speak(sentences: sentences, voice: voiceName, speed: speed, pitch: pitch,
+                         onPiece: { [weak self] wav, last in self?.voice.addPiece(wav, id: uid, last: last) },
+                         onFail: { [weak self] message in self?.emit("voiceDone", ["id": uid, "finished": false, "failed": true, "error": message]) })
             reply(id, true)
 
         case "voices":

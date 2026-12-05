@@ -11,8 +11,14 @@ const voices = new Map();
 let base = './';
 let ready = null;
 
-async function load(b, threads) {
+async function load(b, threads, tokensOnly) {
   base = b;
+  if (tokensOnly) {
+    // In the iPad app the model runs natively (App/KokoroEngine.swift); here we only make sound ids.
+    vocab = await fetch(base + 'tts/vocab.json').then((r) => r.json());
+    await toPhonemes('Hi.', 'en-gb');
+    return;
+  }
   ort.env.wasm.wasmPaths = new URL('../vendor/ort/', import.meta.url).href;
   ort.env.wasm.numThreads = threads || 1;
   const [model, voc] = await Promise.all([
@@ -55,7 +61,7 @@ async function toPhonemes(text, lang) {
 }
 
 /** Splits text into sentences (and long sentences at commas) small enough for the model. */
-function chunks(text) {
+function chunks_(text) {
   const sentences = text.match(/[^.!?]+[.!?]+["”']?|[^.!?]+$/g) || [text];
   const out = [];
   for (let s of sentences) {
@@ -71,10 +77,15 @@ function chunks(text) {
   return out;
 }
 
-async function synth(text, voiceName, speed, lang) {
+async function tokenIds(text, lang) {
   const ph = await toPhonemes(text, lang);
   const ids = [];
   for (const ch of ph) { const id = vocab[ch]; if (id !== undefined) ids.push(id); }
+  return ids;
+}
+
+async function synth(text, voiceName, speed, lang) {
+  const ids = await tokenIds(text, lang);
   if (!ids.length) return new Float32Array(0);
   const tokens = ids.slice(0, MAX_TOKENS);
   const v = await voice(voiceName);
@@ -95,8 +106,21 @@ let cancelled = new Set();
 self.onmessage = (e) => {
   const msg = e.data;
   if (msg.type === 'init') {
-    ready = ready || load(msg.base, msg.threads);
+    ready = ready || load(msg.base, msg.threads, msg.tokensOnly);
     ready.then(() => self.postMessage({ type: 'ready' }), (err) => self.postMessage({ type: 'error', error: String(err && err.message || err) }));
+    return;
+  }
+  if (msg.type === 'tokens') {
+    (async () => {
+      try {
+        await ready;
+        const chunks = [];
+        for (const part of chunks_(msg.text)) { const ids = await tokenIds(part, msg.lang || 'en-gb'); if (ids.length) chunks.push(ids.slice(0, MAX_TOKENS)); }
+        self.postMessage({ type: 'tokens', id: msg.id, chunks });
+      } catch (err) {
+        self.postMessage({ type: 'tokens', id: msg.id, chunks: [], error: String(err && err.message || err) });
+      }
+    })();
     return;
   }
   if (msg.type === 'cancel') { cancelled.add(msg.id); return; }
@@ -104,7 +128,7 @@ self.onmessage = (e) => {
     queue = queue.then(async () => {
       try {
         await ready;
-        const parts = chunks(msg.text);
+        const parts = chunks_(msg.text);
         for (let i = 0; i < parts.length; i++) {
           if (cancelled.has(msg.id)) break;
           const t0 = performance.now();
