@@ -9,6 +9,7 @@ import * as kid from './views/kid.js';
 import { viewLesson } from './views/lesson.js';
 import { viewExam } from './views/exam.js';
 import { viewParent } from './views/parent.js';
+import { studioScreen, viewDrawings } from './views/studio.js';
 import { startEmoji } from './emoji.js';
 import './fun.js';
 
@@ -24,6 +25,8 @@ const ROUTES = [
   [/^#\/l\/([\w-]+)\/([\w-]+)\/([\w-]+)\/([\w-]+)(?:\/([\w-]+)(?:\/(\d+))?)?$/, (st, sub, u, l, step, n) => viewLesson(st, sub, u, l, step, n), true],
   [/^#\/x\/([\w-]+)\/([\w-]+)\/([\w-]+)$/, (st, sub, u) => viewExam(st, sub, u), true],
   [/^#\/stickers$/, () => kid.viewStickers(), true],
+  [/^#\/studio$/, () => studioScreen(null), true],
+  [/^#\/drawings$/, () => viewDrawings(), true],
   [/^#\/parent(?:\/([\w-]+))?(?:\/(.*))?$/, (section, rest) => viewParent(section, rest)],
 ];
 

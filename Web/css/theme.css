@@ -158,12 +158,12 @@ html, body { background: #EEF2FF; }
 .lesson-hero .big-emoji { font-size: 96px; animation: float 3.4s ease-in-out infinite; filter: drop-shadow(0 12px 10px rgba(0, 0, 0, .14)); }
 .lesson-hero h1 { font-weight: 700; }
 .goal { font-weight: 500; padding: 12px 18px; }
-.steps { gap: 22px; }
+.steps { gap: 18px; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); max-width: 1080px; }
 .step { padding: 24px 14px 22px; border: none; overflow: hidden; }
 .step::before { content: ''; position: absolute; inset: 0 0 auto 0; height: 46%; background: var(--tint, transparent); border-radius: var(--radius) var(--radius) 50% 50% / var(--radius) var(--radius) 26px 26px; z-index: 0; }
 .step > * { position: relative; z-index: 1; }
 .steps > :nth-child(1) { --tint: #FFE4E6; } .steps > :nth-child(2) { --tint: #FFF3C4; }
-.steps > :nth-child(3) { --tint: #DCEBFF; } .steps > :nth-child(4) { --tint: #DCFCE7; }
+.steps > :nth-child(3) { --tint: #DCEBFF; } .steps > :nth-child(4) { --tint: #F3E8FF; } .steps > :nth-child(5) { --tint: #DCFCE7; }
 .step .step-icon { font-size: 86px; filter: drop-shadow(0 10px 8px rgba(0, 0, 0, .14)); }
 .step .step-name { font-weight: 700; font-size: 27px; }
 .step .step-sub { font-weight: 500; }
@@ -231,14 +231,20 @@ html, body { background: #EEF2FF; }
 /* ======================= fun layer: Ollie, sparkles, bonus games ======================= */
 canvas.sparkles { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 95; }
 
-/* Ollie the owl, bottom corner of every game */
-.mascot { position: fixed; right: calc(14px + var(--safe-right)); bottom: calc(10px + var(--safe-bottom)); z-index: 40; width: 118px; pointer-events: none; display: flex; flex-direction: column; align-items: flex-end; }
-.mascot-owl { width: 118px; height: 118px; filter: drop-shadow(0 12px 12px rgba(30, 34, 73, .28)); cursor: pointer; }
-.mascot-bubble { position: relative; margin-bottom: 6px; margin-right: 18px; max-width: 230px; padding: 10px 16px; border-radius: 22px; background: #fff; color: var(--ink);
-  font-weight: 600; font-size: 19px; line-height: 1.2; text-align: center; white-space: nowrap; box-shadow: 0 12px 30px -12px rgba(30, 34, 73, .45), inset 0 0 0 2px #FFE08A; opacity: 0; transform-origin: 80% 100%; }
-.mascot-bubble::after { content: ''; position: absolute; right: 34px; bottom: -9px; width: 18px; height: 18px; background: #fff; transform: rotate(45deg); box-shadow: 3px 3px 0 -1px #FFE08A; border-radius: 3px; }
+/* Ollie the owl, bottom corner of games, home and lessons */
+.ollie { display: block; }
+.ollie svg { width: 100%; height: auto; display: block; overflow: visible; }
+.mascot { position: fixed; right: calc(10px + var(--safe-right)); bottom: calc(6px + var(--safe-bottom)); z-index: 40; pointer-events: none; display: flex; flex-direction: column; align-items: flex-end; }
+.mascot .ollie, .mascot-inline .ollie { pointer-events: auto; cursor: pointer; filter: drop-shadow(0 10px 12px rgba(30, 34, 73, .22)); -webkit-tap-highlight-color: transparent; }
+.mascot-inline { position: relative; display: flex; flex-direction: column; align-items: center; }
+.mascot-bubble { position: relative; margin-bottom: 4px; margin-right: 22px; max-width: min(330px, 60vw); padding: 10px 16px; border-radius: 22px; background: #fff; color: var(--ink);
+  font-weight: 600; font-size: 19px; line-height: 1.25; text-align: center; box-shadow: 0 12px 30px -12px rgba(30, 34, 73, .45), inset 0 0 0 2px #FFE08A; opacity: 0; transform-origin: 80% 100%; pointer-events: none; }
+.mascot-bubble::after { content: ''; position: absolute; right: 40px; bottom: -9px; width: 18px; height: 18px; background: #fff; transform: rotate(45deg); box-shadow: 3px 3px 0 -1px #FFE08A; border-radius: 3px; }
+.mascot-inline .mascot-bubble { margin-right: 0; }
+.mascot-inline .mascot-bubble::after { right: calc(50% - 9px); }
 .mascot-bubble img.emo { width: 1.2em; height: 1.2em; }
-@media (max-width: 760px) { .mascot { width: 84px; } .mascot-owl { width: 84px; height: 84px; } .mascot-bubble { font-size: 16px; } }
+.screen:has(.feed-board) .mascot { display: none; }
+@media (max-width: 760px) { .mascot .ollie { width: 90px !important; } .mascot-bubble { font-size: 16px; } }
 
 /* answers arrive with a little bounce */
 .choices > *, .match-col > * { animation: rise .45s var(--spring) both; }
@@ -269,11 +275,12 @@ canvas.sparkles { position: fixed; inset: 0; width: 100vw; height: 100vh; pointe
 
 /* 🦉 Feed Ollie */
 .feed-board { width: 100%; align-self: stretch; display: grid; grid-template-columns: minmax(260px, 1fr) minmax(0, 1.25fr); gap: 26px; align-items: center; max-width: 1040px; margin: 10px auto 0; }
-.feed-zone { position: relative; height: min(50vh, 420px); border-radius: 40px; display: flex; align-items: center; justify-content: center; flex-direction: column;
+.feed-zone { position: relative; height: min(56vh, 460px); border-radius: 40px; display: flex; align-items: center; justify-content: center; flex-direction: column;
   background: radial-gradient(circle at 50% 40%, #FFF6D6, #FFE08A 75%); box-shadow: inset 0 0 0 5px rgba(255, 255, 255, .7), var(--shadow); transition: transform .2s var(--spring), box-shadow .2s; }
 .feed-zone.ready { transform: scale(1.04); box-shadow: inset 0 0 0 6px #22C55E, 0 0 0 10px rgba(34, 197, 94, .25), var(--lift); }
 .feed-glow { position: absolute; width: 70%; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle, rgba(255, 255, 255, .9), rgba(255, 255, 255, 0) 70%); }
-.feed-owl { position: relative; width: min(230px, 60%); filter: drop-shadow(0 18px 16px rgba(120, 70, 0, .3)); pointer-events: none; }
+.feed-zone .mascot-inline { position: relative; z-index: 1; }
+.feed-zone .mascot-bubble { position: absolute; bottom: 92%; white-space: nowrap; }
 .feed-hint { position: relative; margin-top: 8px; font-weight: 600; color: #8A5A00; font-size: 18px; }
 .feed-tray { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
 .feed-card { position: relative; touch-action: none; user-select: none; -webkit-user-select: none; min-height: 150px; border-radius: 30px; background: #fff; box-shadow: var(--shadow);
@@ -285,3 +292,46 @@ canvas.sparkles { position: fixed; inset: 0; width: 100vw; height: 100vh; pointe
 .feed-card .ans-text { font-weight: 600; font-size: 21px; text-align: center; line-height: 1.15; }
 .feed-card .pic { width: 96px; height: 96px; object-fit: contain; }
 @media (max-width: 760px) { .feed-board { grid-template-columns: 1fr; } .feed-zone { height: 260px; } }
+
+/* ======================= 🎨 drawing studio ======================= */
+.studio { display: flex; flex-direction: column; gap: 10px; max-width: 1240px; margin: 0 auto; padding-bottom: 90px; }
+.studio-prompt { align-self: center; display: inline-flex; align-items: center; gap: 12px; padding: 10px 14px 10px 18px; background: #fff; border-radius: 26px; box-shadow: var(--shadow); font-weight: 600; font-size: clamp(18px, 2.2vw, 24px); }
+.studio-prompt .sp-icon { font-size: 1.3em; }
+.studio-ideas { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.idea { border: 0; padding: 8px 14px; border-radius: 18px; background: rgba(255, 255, 255, .7); font: inherit; font-weight: 500; font-size: 15px; color: var(--ink-soft); box-shadow: inset 0 0 0 1px var(--line); }
+.idea.on { background: var(--ink); color: #fff; }
+.studio-main { display: grid; grid-template-columns: 92px minmax(0, 1fr) 92px; gap: 12px; align-items: start; }
+.studio-tools, .studio-colors { display: flex; flex-direction: column; gap: 8px; align-items: center; padding: 10px 8px; background: rgba(255, 255, 255, .72); border-radius: 26px; box-shadow: var(--shadow); }
+.st-tool { width: 76px; border: 0; background: transparent; border-radius: 18px; padding: 6px 2px 4px; display: flex; flex-direction: column; align-items: center; font: inherit; color: var(--ink-soft); transition: transform .15s var(--spring), background .15s; }
+.st-tool .sti { font-size: 34px; line-height: 1; } .st-tool .stn { font-size: 12px; font-weight: 600; margin-top: 2px; }
+.st-tool.on { background: #fff; color: var(--ink); box-shadow: inset 0 0 0 3px var(--accent), 0 4px 0 rgba(30, 34, 73, .08); transform: scale(1.06); }
+.st-tool:active, .st-swatch:active, .st-action:active { transform: scale(.92); }
+.st-sep { width: 60%; height: 2px; border-radius: 2px; background: var(--line); margin: 4px 0; }
+.st-action { width: 60px; height: 52px; border: 0; border-radius: 16px; background: #fff; font-size: 26px; box-shadow: inset 0 0 0 1px var(--line), 0 4px 0 #D9DDEC; }
+.st-swatch { width: 46px; height: 46px; border-radius: 50%; border: 0; background: var(--sw); box-shadow: inset 0 0 0 2px rgba(0, 0, 0, .08), 0 3px 0 rgba(0, 0, 0, .12); transition: transform .15s var(--spring); }
+.st-swatch.on { transform: scale(1.18); box-shadow: 0 0 0 4px #fff, 0 0 0 7px var(--ink); }
+.st-size { width: 56px; height: 46px; border: 0; border-radius: 16px; background: transparent; display: flex; align-items: center; justify-content: center; }
+.st-size span { display: block; border-radius: 50%; background: var(--ink); }
+.st-size.on { background: #fff; box-shadow: inset 0 0 0 3px var(--accent); }
+.studio-center { position: relative; }
+.studio-paper { position: relative; height: min(64vh, 620px); border-radius: 26px; overflow: hidden; background: #fff; box-shadow: inset 0 0 0 1px var(--line), 0 6px 0 rgba(30, 34, 73, .06), var(--lift); }
+.studio-canvas { width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
+.sticker-tray { position: absolute; left: 50%; top: 12px; translate: -50% 0; z-index: 5; display: none; grid-template-columns: repeat(6, 64px); gap: 6px; padding: 12px; background: #fff; border-radius: 24px; box-shadow: 0 24px 50px -20px rgba(30, 34, 73, .55), inset 0 0 0 1px var(--line); }
+.sticker-tray.open { display: grid; animation: rise .3s var(--spring) both; }
+.tray-item { width: 64px; height: 64px; border: 0; border-radius: 16px; background: #F5F6FC; font-size: 40px; }
+.tray-item.on { box-shadow: inset 0 0 0 3px var(--accent); background: #fff; }
+.studio-bottom { margin-top: 4px; }
+@media (max-width: 820px) { .studio-main { grid-template-columns: 70px minmax(0, 1fr) 64px; } .st-tool { width: 60px; } .st-tool .stn { display: none; } .st-swatch { width: 36px; height: 36px; } }
+
+/* My drawings */
+.drawings-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 20px; }
+.drawing-card { border: 0; padding: 10px 10px 14px; background: #fff; border-radius: 26px; box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 6px; text-align: left; font: inherit; transition: transform .2s var(--spring); }
+.drawing-card:active { transform: scale(.97) rotate(-1deg); }
+.drawing-card img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 18px; background: #fff; box-shadow: inset 0 0 0 1px var(--line); }
+.drawing-card b { font-weight: 600; font-size: 16px; } .drawing-card span { font-size: 13px; color: var(--ink-soft); }
+.drawing-view { max-width: min(900px, 94vw); }
+.drawing-view img { width: 100%; max-height: 62vh; object-fit: contain; border-radius: 18px; background: #fff; box-shadow: inset 0 0 0 1px var(--line); }
+.studio-bottom { position: relative; align-items: flex-end; }
+.studio-bottom .mascot-inline { order: -1; margin-right: 8px; }
+.studio-bottom .mascot-bubble { position: absolute; bottom: 100%; left: -10px; margin: 0 0 6px; white-space: nowrap; transform-origin: 20% 100%; }
+.studio-bottom .mascot-bubble::after { left: 46px; right: auto; }

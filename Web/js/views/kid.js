@@ -8,6 +8,7 @@ import { screen, ring, progressBar, stars, modal, sayBtn, toast } from '../ui.js
 import { speak } from '../speech.js';
 import { sfx } from '../sfx.js';
 import { parentGate } from './parent.js';
+import { attachMascot, greet } from '../fun.js';
 
 // ---- progress helpers --------------------------------------------------------
 export function unitProgress(stageId, subjectId, unit, pid) {
@@ -36,6 +37,7 @@ function topRight() {
   return [
     h('button', { class: 'star-chip', onclick: () => go('#/stickers') }, '⭐ ', String(pr.stars || 0)),
     h('button', { class: 'icon-btn', 'aria-label': 'Sticker book', onclick: () => go('#/stickers') }, '📒'),
+    h('button', { class: 'icon-btn', 'aria-label': 'My drawings', onclick: () => go('#/drawings') }, '🎨'),
     h('button', { class: 'kid-chip', onclick: () => { store.setActive(null); go('#/profiles'); } },
       h('span', { class: 'av', style: { background: p.color } }, p.avatar), p.name),
   ];
@@ -131,12 +133,17 @@ export function viewHome(stageId) {
       h('div', { class: 'tile-progress' }, h('div', { style: { width: Math.round(sp.pct * 100) + '%' } })));
   });
   const g = ageGroup(p.age);
-  return screen({
+  const el = screen({
     title: h('span', null, `Hi ${p.name}! `, h('span', { style: { fontSize: '.7em', color: 'var(--ink-soft)' } }, `${g.icon} ${g.level}`)),
     right: topRight(),
     body: h('div', { class: 'wrap' }, tabs, cont, h('div', { class: 'subject-grid' }, tiles),
       h('div', { class: 'parent-note' }, h('button', { class: 'btn btn-white btn-small', onclick: () => parentGate(() => go('#/parent')) }, '🔒 Parent Zone'))),
   });
+  // Ollie greets the child once per visit; tap him any time for jokes and owl facts.
+  const ollie = attachMascot(el, { role: 'home', size: 100 });
+  const greetKey = 'kl.greeted.' + p.id;
+  if (!sessionStorage.getItem(greetKey)) { sessionStorage.setItem(greetKey, '1'); greet(ollie, 'home'); }
+  return el;
 }
 
 // ---- units ----------------------------------------------------------------------

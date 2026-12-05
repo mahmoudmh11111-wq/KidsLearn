@@ -13,6 +13,8 @@ import { canPlay, openGame, lessonGames } from '../games/index.js';
 import { suitable, friendliness, keywordQuestions } from '../games/common.js';
 import { parentGate, lessonNotes, addVideoForLesson } from './parent.js';
 import { printKeywordsSheet, hasKeywords } from '../worksheet.js';
+import { attachMascot, greet } from '../fun.js';
+import { studioScreen } from './studio.js';
 
 export const STICKERS = {
   english: ['📚', '✏️', '🦄', '🐉', '🧚', '📖', '🖍️', '🦸'], maths: ['🔢', '🧮', '📐', '🎲', '🧩', '🔷', '🪙', '⏰'],
@@ -36,6 +38,7 @@ export async function viewLesson(st, sub, u, l, step, n) {
   if (step === 'play' && n != null) return gameScreen(ctx, Number(n));
   if (step === 'play') return playScreen(ctx);
   if (step === 'check') return checkScreen(ctx);
+  if (step === 'draw') return studioScreen(ctx);
   return lessonHome(ctx, step === 'complete');
 }
 
@@ -65,6 +68,7 @@ async function lessonHome(ctx, justCompleted) {
   }
   steps.push(step('💡', 'Learn', 'Words and ideas', rec.learn, () => go(ctx.base + '/learn')));
   steps.push(step('🎮', 'Play', games.length ? `${played}/${games.length} games` : 'No games', games.length && played === games.length, () => go(ctx.base + '/play')));
+  steps.push(step('🎨', 'Draw', rec.draw ? `${rec.draw} drawing${rec.draw > 1 ? 's' : ''}` : 'Draw and design', !!rec.draw, () => go(ctx.base + '/draw')));
   steps.push(step('✅', 'Check', rec.check ? '' : 'Show what you know', !!rec.check, () => go(ctx.base + '/check'), false, rec.check ? stars(rec.check.stars) : null));
 
   const idx = ctx.meta.lessons.findIndex((x) => x.id === lesson.id);
@@ -88,7 +92,11 @@ async function lessonHome(ctx, justCompleted) {
       nav,
     ],
   });
-  if (cfg.autoRead && !justCompleted) setTimeout(() => speak(lesson.title), 350);
+  // Ollie introduces the lesson the first time it's opened in this visit.
+  const ollie = attachMascot(el, { role: 'lesson' });
+  const introKey = 'kl.intro.' + key;
+  if (!justCompleted && !sessionStorage.getItem(introKey)) { sessionStorage.setItem(introKey, '1'); greet(ollie, 'lesson', { title: lesson.title }); }
+  else if (cfg.autoRead && !justCompleted) setTimeout(() => speak(lesson.title), 350);
   if (justCompleted) setTimeout(() => lessonComplete(ctx), 300);
   return el;
 }

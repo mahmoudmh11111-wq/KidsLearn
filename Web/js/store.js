@@ -98,6 +98,8 @@ function lessonRec(key) {
   return p.lessons[key];
 }
 
+/** A drawing was finished for a lesson (or 'free' drawing): +1 star. */
+export function markDraw(key) { if (key) { const r = lessonRec(key); r.draw = (r.draw || 0) + 1; r.ts = Date.now(); } prog().stars = (prog().stars || 0) + 1; changed(); }
 export function markLearn(key) { const r = lessonRec(key); r.learn = true; r.ts = Date.now(); changed(); }
 export function markVideo(key, fraction) {
   const r = lessonRec(key);

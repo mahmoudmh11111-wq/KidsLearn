@@ -3,16 +3,16 @@
 // js/vendor/gsap.min.js); sparkles use canvas-confetti; sounds come from sfx.js.
 import { h } from './util.js';
 import { create as createConfetti } from './vendor/confetti.module.js';
-import { speak, lastSpokeAt } from './speech.js';
+import { lastSpokeAt } from './speech.js';
+import { createOllie } from './ollie.js';
+import { owl, ollieSpeak } from './ollieVoice.js';
+import { LINES, pickLine } from './ollieLines.js';
 import { sfx, hooks } from './sfx.js';
 import { activeProfile } from './store.js';
 
 const gsap = window.gsap;
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
-export const CHEERS = ['Well done!', 'Brilliant!', 'Super star!', 'You got it!', 'Amazing!', 'Fantastic!', 'Great job!', 'Yes! Clever you!', 'Hooray!', 'Wow, well done!', 'Woo-hoo!', 'High five!'];
-export const ENCOURAGE = ['Try again!', 'Almost! Have another go.', 'Oops! Try again.', 'Nearly! You can do it.', 'Have another look!'];
-const STREAK = { 3: '3 in a row! 🔥', 5: '5 in a row! Superstar! 🌟', 8: '8 in a row! Unstoppable! 🚀' };
 
 // ---- where the child last tapped (bursts start there) ---------------------------------
 let lastPoint = { x: innerWidth / 2, y: innerHeight / 2 };
@@ -56,48 +56,79 @@ export function wobble(el) {
 
 // ---- Ollie the owl --------------------------------------------------------------------------
 let current = null;
+const mascots = new Set();
+let lastActivity = performance.now();
+window.addEventListener('pointerdown', () => { lastActivity = performance.now(); }, { capture: true, passive: true });
 
-/** Puts Ollie in a game screen. Returns the mascot (also used by cheer()/encourage()). */
-export function attachMascot(container) {
-  const img = h('img', { class: 'mascot-owl', src: 'img/emoji/1f989.webp', alt: '', draggable: 'false' });
+const ACTIONS = ['hop', 'dance', 'spin', 'flap', 'puff'];
+const vars = () => ({ name: activeProfile()?.name || '' });
+
+/** Puts Ollie on a screen. role: 'game' (corner, cheers answers), 'home', 'lesson' or 'inline'.
+ *  Returns the mascot; cheer()/encourage() talk to the latest one. */
+export function attachMascot(container, { role = 'game', size = 124, inline = false } = {}) {
+  mascots.forEach((m) => { if (!m.el.isConnected) destroy(m); });
+  const o = createOllie({ size });
   const bubble = h('div', { class: 'mascot-bubble' });
-  const el = h('div', { class: 'mascot', 'aria-hidden': 'true' }, bubble, img);
+  const el = h('div', { class: inline ? 'mascot-inline' : 'mascot mascot-' + role }, bubble, o.el);
   container.appendChild(el);
-  const m = { el, img, bubble, streak: 0, idle: null, hideTimer: 0 };
-  if (gsap) {
-    gsap.fromTo(el, { y: 160 }, { y: 0, duration: 0.7, ease: 'back.out(1.6)', delay: 0.2, clearProps: 'transform' });
-    m.idle = gsap.to(img, { y: -6, rotation: 2, duration: 1.4, ease: 'sine.inOut', yoyo: true, repeat: -1 });
+  const m = { el, o, bubble, role, streak: 0, taps: 0, hideTimer: 0, timers: [] };
+  mascots.add(m);
+  if (gsap && !inline) {
+    gsap.fromTo(el, { y: 180, x: 40 }, { y: 0, x: 0, duration: 0.8, ease: 'back.out(1.5)', delay: 0.15, clearProps: 'transform' });
+    setTimeout(() => { o.flap(4, 1); owl.flap(4); }, 200);
   }
-  // Tickle Ollie!
-  img.style.pointerEvents = 'auto';
-  img.addEventListener('click', () => { sfx.pop(); jump(m, 0.6); say(m, pick(['Hoot hoot!', 'That tickles!', 'Hello!', 'You\'re doing great!']), false); });
-  current = m;
+  // Tap Ollie: giggles, silly lines, and every third tap a joke or a fun fact.
+  o.el.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (o.asleep) return;
+    m.taps++;
+    o[ACTIONS[m.taps % ACTIONS.length]]();
+    if (m.taps % 3 === 0) { owl.hoot(); say(m, pickLine(Math.random() < 0.5 ? LINES.jokes : LINES.facts), { hold: 5200 }); }
+    else { owl.giggle(); o.setMood('happy'); later(m, () => o.setMood('neutral'), 900); say(m, pickLine(LINES.tickle), { speakIt: false }); }
+  });
+  o.onWake = () => { owl.hoot(1.1); say(m, pickLine(LINES.wake)); };
+  // Naps when nobody has touched the screen for a while.
+  const napCheck = () => {
+    if (!el.isConnected) return destroy(m);
+    if (!o.asleep && performance.now() - lastActivity > 40000) { o.sleep(); owl.yawn(); }
+    later(m, napCheck, 5000);
+  };
+  later(m, napCheck, 5000);
+  if (role === 'game' || role === 'inline') current = m;
   return m;
 }
-export function detachMascot() { if (current && current.idle) current.idle.kill(); current = null; }
+function later(m, fn, ms) { m.timers.push(setTimeout(fn, ms)); }
+function destroy(m) { m.timers.forEach(clearTimeout); m.o.destroy(); mascots.delete(m); if (current === m) current = null; }
+export function detachMascot(m = current) { if (m) destroy(m); }
 
-function say(m, text, speakIt = true) {
+/** Ollie says a line: speech bubble, talking beak, little owl voice. */
+export function say(m, text, { speakIt = true, hold = 2300 } = {}) {
+  if (!m) return;
   m.bubble.textContent = text;
   clearTimeout(m.hideTimer);
   if (gsap) gsap.fromTo(m.bubble, { scale: 0.4, opacity: 0, y: 10 }, { scale: 1, opacity: 1, y: 0, duration: 0.35, ease: 'back.out(2)' });
   else m.bubble.style.opacity = 1;
-  m.hideTimer = setTimeout(() => { if (gsap) gsap.to(m.bubble, { opacity: 0, scale: 0.8, duration: 0.25 }); else m.bubble.style.opacity = 0; }, 1900);
+  m.hideTimer = setTimeout(() => { if (gsap) gsap.to(m.bubble, { opacity: 0, scale: 0.8, duration: 0.25 }); else m.bubble.style.opacity = 0; }, Math.max(hold, text.length * 70));
+  m.o.talk(Math.min(3.5, 0.5 + text.length * 0.06));
   if (speakIt) speakIfQuiet(text);
 }
 
-// Speak the cheer unless the game itself starts saying something (e.g. a hint) right now.
+// Speak unless the game itself starts saying something (e.g. a hint) right now.
 function speakIfQuiet(text) {
   const t0 = performance.now();
-  setTimeout(() => { if (lastSpokeAt() <= t0) speak(text.replace(/[^\p{L}\p{N}\s!?.,']/gu, '').trim()); }, 90);
+  setTimeout(() => { if (lastSpokeAt() <= t0) ollieSpeak(text); }, 120);
 }
 
-function jump(m, power = 1) {
-  if (!gsap) return;
-  gsap.timeline()
-    .to(m.img, { scaleY: 0.82, scaleX: 1.15, duration: 0.1, transformOrigin: '50% 100%' })
-    .to(m.img, { y: -60 * power, scaleY: 1.1, scaleX: 0.92, rotation: 0, duration: 0.25, ease: 'power2.out' })
-    .to(m.img, { y: 0, scaleY: 1, scaleX: 1, duration: 0.45, ease: 'bounce.out' })
-    .to(m.img, { rotation: 10, duration: 0.08, yoyo: true, repeat: 3 }, '-=0.3');
+/** Ollie greets the child (home) or introduces a lesson. */
+export function greet(m, kind, extra = {}) {
+  if (!m) return;
+  const hr = new Date().getHours();
+  const list = kind === 'lesson' ? LINES.lessonIntro : hr < 12 ? LINES.greetMorning : hr < 17 ? LINES.greetAfternoon : LINES.greetEvening;
+  setTimeout(() => {
+    if (!m.el.isConnected) return;
+    owl.hoot(); m.o.hop(0.6);
+    say(m, pickLine(list, { ...vars(), ...extra }), { hold: 3200 });
+  }, 900);
 }
 
 // Every right/wrong answer sound in any game also makes Ollie and the sparkles react.
@@ -108,30 +139,37 @@ hooks.wrong = () => encourage();
 export function cheer({ speakIt = true, el = lastTarget } = {}) {
   burst();
   popGood(el);
-  const m = current;
-  if (!m) { if (speakIt) speakIfQuiet(pick(CHEERS)); return; }
+  const m = current && current.el.isConnected ? current : null;
+  if (!m) { if (speakIt) speakIfQuiet(pickLine(LINES.cheer)); return; }
+  if (m.reactGood) return m.reactGood();
   m.streak++;
-  const name = activeProfile()?.name;
-  const streakText = STREAK[m.streak];
+  const streakText = LINES.streak[m.streak];
+  m.o.setMood('happy');
+  owl.happy();
   if (streakText) {
     setTimeout(() => sfx.streak(), 250);
-    burst({ x: innerWidth - 90, y: innerHeight - 150, big: true });
-    say(m, streakText, speakIt);
+    burst({ x: innerWidth - 90, y: innerHeight - 160, big: true });
+    m.o.dance();
+    say(m, streakText, { speakIt });
   } else {
-    say(m, name && Math.random() < 0.3 ? `${pick(['Great job', 'Well done', 'Brilliant'])}, ${name}!` : pick(CHEERS), speakIt);
+    m.o[ACTIONS[Math.floor(Math.random() * 4)]]();
+    say(m, Math.random() < 0.3 ? pickLine(LINES.cheerName, vars()) : pickLine(LINES.cheer), { speakIt });
   }
-  jump(m, streakText ? 1.3 : 1);
+  later(m, () => m.o.setMood('neutral'), 1500);
 }
 
-/** Wrong answer: soft sound, wobble, Ollie tilts his head and encourages. */
+/** Wrong answer: wobble, Ollie tilts his head and encourages kindly. */
 export function encourage({ speakIt = true, el = lastTarget } = {}) {
   wobble(el);
-  const m = current;
-  if (!m) { if (speakIt) speakIfQuiet(pick(ENCOURAGE)); return; }
+  const m = current && current.el.isConnected ? current : null;
+  if (!m) { if (speakIt) speakIfQuiet(pickLine(LINES.encourage)); return; }
+  if (m.reactBad) return m.reactBad();
   m.streak = 0;
-  say(m, pick(ENCOURAGE), speakIt);
-  if (gsap) gsap.timeline().to(m.img, { rotation: -14, duration: 0.18, ease: 'power2.out', transformOrigin: '50% 80%' })
-    .to(m.img, { rotation: 10, duration: 0.18 }).to(m.img, { rotation: 0, duration: 0.3, ease: 'elastic.out(1, 0.4)' });
+  m.o.setMood('surprised');
+  m.o.tilt();
+  owl.hoot(0.85);
+  say(m, pickLine(LINES.encourage), { speakIt });
+  later(m, () => m.o.setMood('neutral'), 1200);
 }
 
 /** Springy entrance for the celebration card: card bounces in, stars pop one by one.

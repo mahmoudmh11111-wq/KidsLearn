@@ -85,6 +85,17 @@ kept in the app's own folder, so they stay when you install a new version of the
 * **Ollie the owl:** `Web/js/fun.js` puts Ollie in every game. Every right/wrong answer sound makes
   him cheer or encourage (speech bubble + voice, streaks at 3/5/8 in a row) with sparkle bursts
   where the child tapped. Motion uses GSAP (`Web/js/vendor/gsap.min.js`).
+* **Ollie is a living character** (`Web/js/ollie.js`): a drawn owl with blinking eyes that follow
+  the child's finger, a beak that talks, eats and spits, flapping wings, happy/grumpy/surprised/
+  sleepy faces, hops, dances and spins. He greets the child on the home screen, introduces each
+  lesson, cheers in every game, tells owl jokes and facts when tapped, and naps when left alone.
+* **Ollie's voice** (`Web/js/ollieVoice.js`): synthesised owl hoots, happy trills, munching,
+  grumbles and spits, cartoon babble for giggles (gibberish-voice, MIT, in `Web/js/vendor/gibberish`),
+  and real words via the iPad's voice pitched up. His lines are in `Web/js/ollieLines.js`.
+* **Drawing studio** (`Web/js/views/studio.js`): a 🎨 Draw step in every lesson with drawing ideas
+  from the lesson, plus free drawing. Pencil, crayon, paint, rainbow, sparkles, fill, eraser, 3D
+  stickers and undo. Finished drawings earn a star, are kept in 🎨 My drawings on the iPad and can
+  be printed.
 * **Bonus games in every lesson:** 🎈 Balloon pop and 🦉 Feed Ollie (`Web/js/games/fun.js`), made
   from each lesson's own questions and key words.
 * **App icon:** `App/Assets.xcassets/AppIcon.appiconset/AppIcon.png` (owl reading, 1024 px).

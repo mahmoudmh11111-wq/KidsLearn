@@ -4,7 +4,9 @@ import { h, rng } from '../util.js';
 import { sfx } from '../sfx.js';
 import { sayBtn } from '../ui.js';
 import { autoSay, richText, splitEmoji, suitable, friendliness, keywordQuestions } from './common.js';
-import { burst } from '../fun.js';
+import { burst, attachMascot, say } from '../fun.js';
+import { owl } from '../ollieVoice.js';
+import { LINES, pickLine } from '../ollieLines.js';
 
 const gsap = window.gsap;
 const BALLOON_COLORS = ['#FF5C8A', '#3D7BFF', '#22C55E', '#FFB020', '#8B5CF6', '#FF8A3D'];
@@ -144,7 +146,7 @@ export const feed = {
     let correct = 0;
     for (let i = 0; i < rounds.length; i++) {
       ctx.mark(i, null);
-      const ok = await feedRound(ctx, rounds[i]);
+      const ok = await feedRound(ctx, rounds[i], i === 0);
       if (ok) correct++;
       ctx.mark(i, ok);
     }
@@ -152,28 +154,31 @@ export const feed = {
   },
 };
 
-function feedRound(ctx, round) {
+function feedRound(ctx, round, first) {
   return new Promise((resolve) => {
     const { area } = ctx;
     area.innerHTML = '';
     area.appendChild(promptRow(round.prompt));
-    const owl = h('img', { class: 'feed-owl', src: 'img/emoji/1f989.webp', alt: 'Ollie the owl', draggable: 'false' });
-    const plate = h('div', { class: 'feed-zone' }, h('div', { class: 'feed-glow' }), owl, h('div', { class: 'feed-hint' }, ctx.cfg.age <= 4 ? 'Drag it to Ollie!' : 'Drag the answer to Ollie'));
+    const plate = h('div', { class: 'feed-zone' }, h('div', { class: 'feed-glow' }));
     const tray = h('div', { class: 'feed-tray' });
     area.appendChild(h('div', { class: 'feed-board' }, plate, tray));
+    // The big, living Ollie takes over cheering for this game.
+    const m = attachMascot(plate, { inline: true, size: Math.min(250, Math.round(innerWidth * 0.22)) });
+    const o = m.o;
+    m.reactGood = () => {};
+    m.reactBad = () => {};
+    plate.appendChild(h('div', { class: 'feed-hint' }, ctx.cfg.age <= 4 ? 'Drag it to Ollie!' : 'Drag the answer to Ollie'));
     autoSay(ctx, round.prompt);
-
-    gsap.fromTo(owl, { scale: 0.6 }, { scale: 1, duration: 0.6, ease: 'back.out(2)' });
-    const idle = gsap.to(owl, { y: -8, duration: 1.2, ease: 'sine.inOut', yoyo: true, repeat: -1 });
+    if (first) setTimeout(() => { owl.hoot(); say(m, pickLine(LINES.hungry), { speakIt: false }); o.openBeak(0.6); setTimeout(() => o.openBeak(0), 500); }, 700);
 
     let wrongs = 0;
     let done = false;
-    const cards = round.opts.map((o) => {
-      const el = h('div', { class: 'feed-card', role: 'button', tabindex: '0', 'aria-label': o.t || 'answer' }, ...answerFace(o));
-      if (o.c) el.dataset.c = '1';
+    const cards = round.opts.map((op) => {
+      const el = h('div', { class: 'feed-card', role: 'button', tabindex: '0', 'aria-label': op.t || 'answer' }, ...answerFace(op));
+      if (op.c) el.dataset.c = '1';
       tray.appendChild(el);
-      dragify(el, o);
-      return { o, el };
+      dragify(el, op);
+      return { o: op, el };
     });
     gsap.fromTo(cards.map((c) => c.el), { y: 60, opacity: 0, scale: 0.7 }, { y: 0, opacity: 1, scale: 1, stagger: 0.08, duration: 0.5, ease: 'back.out(1.8)' });
 
@@ -182,9 +187,10 @@ function feedRound(ctx, round) {
       return x > r.left && x < r.right && y > r.top && y < r.bottom;
     }
 
-    function dragify(el, o) {
+    function dragify(el, op) {
       let start = null;
       let moved = false;
+      let near = false;
       el.addEventListener('pointerdown', (e) => {
         if (done || el.classList.contains('gone')) return;
         el.setPointerCapture(e.pointerId);
@@ -192,7 +198,8 @@ function feedRound(ctx, round) {
         moved = false;
         el.classList.add('dragging');
         gsap.to(el, { scale: 1.12, duration: 0.15 });
-        gsap.to(owl, { scale: 1.08, duration: 0.2 });
+        o.locked = true;
+        o.lookAt(e.clientX, e.clientY);
         sfx.select();
       });
       el.addEventListener('pointermove', (e) => {
@@ -200,51 +207,64 @@ function feedRound(ctx, round) {
         const dx = e.clientX - start.x, dy = e.clientY - start.y;
         if (Math.abs(dx) + Math.abs(dy) > 8) moved = true;
         gsap.set(el, { x: dx, y: dy, rotation: dx / 30 });
-        plate.classList.toggle('ready', overOwl(e.clientX, e.clientY));
+        o.lookAt(e.clientX, e.clientY);
+        const isNear = overOwl(e.clientX, e.clientY);
+        if (isNear !== near) {
+          near = isNear;
+          plate.classList.toggle('ready', near);
+          o.openBeak(near ? 1 : 0, 0.18);
+          o.setMood(near ? 'surprised' : 'neutral');
+        }
       });
       const end = (e) => {
         if (!start) return;
         const hit = !moved || overOwl(e.clientX, e.clientY); // a tap feeds Ollie too
-        start = null;
+        start = null; near = false;
         el.classList.remove('dragging');
         plate.classList.remove('ready');
-        gsap.to(owl, { scale: 1, duration: 0.2 });
-        if (hit) give(el, o);
-        else { sfx.bounce(); gsap.to(el, { x: 0, y: 0, rotation: 0, scale: 1, duration: 0.6, ease: 'elastic.out(1, 0.5)' }); }
+        o.locked = false;
+        if (hit) give(el, op);
+        else { o.openBeak(0); o.setMood('neutral'); sfx.bounce(); gsap.to(el, { x: 0, y: 0, rotation: 0, scale: 1, duration: 0.6, ease: 'elastic.out(1, 0.5)' }); }
       };
       el.addEventListener('pointerup', end);
       el.addEventListener('pointercancel', end);
     }
 
-    function give(el, o) {
+    function give(el, op) {
       const from = el.getBoundingClientRect();
-      const to = owl.getBoundingClientRect();
+      const to = o.el.getBoundingClientRect();
       const tx = to.left + to.width / 2 - (from.left + from.width / 2) + (gsap.getProperty(el, 'x') || 0);
-      const ty = to.top + to.height * 0.45 - (from.top + from.height / 2) + (gsap.getProperty(el, 'y') || 0);
-      if (o.c) {
+      const ty = to.top + to.height * 0.55 - (from.top + from.height / 2) + (gsap.getProperty(el, 'y') || 0);
+      o.openBeak(1, 0.1);
+      o.setMood('surprised');
+      if (op.c) {
         done = true;
-        gsap.to(el, { x: tx, y: ty, scale: 0.2, rotation: 0, opacity: 0, duration: 0.35, ease: 'power2.in' });
+        gsap.to(el, { x: tx, y: ty, scale: 0.15, rotation: 0, opacity: 0, duration: 0.32, ease: 'power2.in' });
         setTimeout(() => {
-          sfx.drop();
-          const c = centerOf(owl);
-          burst({ x: c.x, y: c.y - 20, big: true });
-          idle.kill();
-          gsap.timeline()
-            .to(owl, { scaleY: 0.8, scaleX: 1.15, duration: 0.1, transformOrigin: '50% 100%' })
-            .to(owl, { scaleY: 1.1, scaleX: 0.95, y: -40, duration: 0.25, ease: 'power2.out' })
-            .to(owl, { scaleY: 1, scaleX: 1, y: 0, duration: 0.5, ease: 'bounce.out' })
-            .to(owl, { rotation: 8, duration: 0.08, yoyo: true, repeat: 5 }, '-=0.4');
+          o.openBeak(0, 0.08);
+          o.chomp(3);
+          owl.yum();
           sfx.correct();
+          const c = centerOf(o.el);
+          burst({ x: c.x, y: c.y - 30, big: true });
+          setTimeout(() => { o.setMood('happy'); o.hop(1); owl.happy(); say(m, pickLine(LINES.yum)); }, 450);
+          setTimeout(() => o.dance(), 1100);
           cards.forEach((c2) => { if (c2.el !== el) gsap.to(c2.el, { opacity: 0.3, duration: 0.3 }); });
-        }, 330);
-        setTimeout(() => resolve(wrongs === 0), 1700);
+        }, 320);
+        setTimeout(() => resolve(wrongs === 0), 2400);
       } else {
         wrongs++;
         gsap.timeline()
-          .to(el, { x: tx * 0.7, y: ty * 0.7, duration: 0.25, ease: 'power2.out' })
-          .to(el, { x: 0, y: 0, rotation: 0, scale: 1, duration: 0.7, ease: 'elastic.out(1, 0.45)' });
-        gsap.timeline().to(owl, { rotation: -14, duration: 0.12 }).to(owl, { rotation: 14, duration: 0.12, yoyo: true, repeat: 3 }).to(owl, { rotation: 0, duration: 0.2 });
+          .to(el, { x: tx, y: ty, scale: 0.35, duration: 0.28, ease: 'power2.in' })
+          .call(() => { o.openBeak(0, 0.06); o.chomp(1); })
+          .to(el, { duration: 0.25 })
+          .call(() => { o.openBeak(1, 0.05); owl.spit(); o.setMood('grumpy'); o.shakeHead(); setTimeout(() => owl.bleh(), 250); })
+          .to(el, { x: 0, y: 0, rotation: 360, scale: 1, duration: 0.75, ease: 'back.out(1.4)' })
+          .set(el, { rotation: 0 })
+          .call(() => { o.openBeak(0); });
         sfx.wrong();
+        setTimeout(() => say(m, pickLine(LINES.yuck)), 500);
+        setTimeout(() => o.setMood('neutral'), 1900);
         el.classList.add('tried');
         if (wrongs >= Math.min(2, cards.length - 1)) {
           const right = cards.find((c2) => c2.o.c);
