@@ -38,7 +38,7 @@ for code, items in (('o', data['ollie']), ('e', data['emma'])):
             samples, sr = k.create(item['t'], voice=v['voice'], speed=v['speed'], lang=v['lang'])
             with tempfile.NamedTemporaryFile(suffix='.wav') as tmp:
                 sf.write(tmp.name, samples, sr)
-                subprocess.run(['ffmpeg', '-loglevel', 'error', '-y', '-i', tmp.name, '-af', v['af'], '-ac', '1', '-ar', '24000', '-b:a', '40k', out], check=True)
+                subprocess.run(['ffmpeg', '-loglevel', 'error', '-y', '-i', tmp.name, '-af', v['af'], '-ac', '1', '-ar', '24000', '-b:a', '24k', out], check=True)
         keys.append(item['k'])
         if n % 50 == 0: print(code, n, '/', len(items), flush=True)
     manifest[code] = sorted(keys)

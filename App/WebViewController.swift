@@ -13,6 +13,11 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
     private var webView: WKWebView!
     private let speech = SpeechService()
     private let printer = PrintService()
+    private lazy var listener: ListenService = {
+        let l = ListenService()
+        l.onEvent = { [weak self] name, data in self?.emit(name, data) }
+        return l
+    }()
     private lazy var kokoro = KokoroEngine(webRoot: Bundle.main.url(forResource: "Web", withExtension: nil) ?? Bundle.main.bundleURL.appendingPathComponent("Web"))
     private lazy var voice: VoicePlayer = {
         let root = Bundle.main.url(forResource: "Web", withExtension: nil) ?? Bundle.main.bundleURL.appendingPathComponent("Web")
@@ -158,16 +163,47 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
                 }
             }
 
-        case "kokoroSpeak":
+        // "Talk to Ollie": on-device speech recognition (see ListenService.swift).
+        case "listenPrepare":
+            listener.prepare(locale: args["locale"] as? String ?? "en-GB") { [weak self] problem in
+                if let problem = problem { self?.fail(id, problem) } else { self?.reply(id, true) }
+            }
+
+        case "listenStart":
+            kokoro.cancel()
+            voice.stop()
+            speech.stop()
+            do {
+                try listener.start(id: args["uid"] as? String ?? "\(id)", hints: args["hints"] as? [String] ?? [])
+                reply(id, true)
+            } catch {
+                fail(id, error.localizedDescription)
+            }
+
+        case "listenStop":
+            if (args["report"] as? Bool) == true { listener.finish() } else { listener.stop() }
+            reply(id, true)
+
+        case "voiceSequence":
             let uid = args["uid"] as? String ?? "\(id)"
-            let sentences = (args["sentences"] as? [[NSNumber]] ?? []).map { $0.map { $0.int64Value } }
+            let root = Bundle.main.url(forResource: "Web", withExtension: nil) ?? Bundle.main.bundleURL.appendingPathComponent("Web")
+            var items: [KokoroEngine.Item] = []
+            for raw in args["items"] as? [[String: Any]] ?? [] {
+                if let path = raw["clip"] as? String,
+                   path.range(of: "^voice/[eo]/[0-9a-f]{16}\\.mp3$", options: .regularExpression) != nil {
+                    items.append(.clip(root.appendingPathComponent(path)))
+                } else if let ids = raw["ids"] as? [[NSNumber]] {
+                    items.append(.ids(ids.map { $0.map { $0.int64Value } }))
+                }
+            }
             let voiceName = args["voice"] as? String ?? "bf_emma"
             let speed = (args["speed"] as? NSNumber)?.floatValue ?? 0.92
             let pitch = (args["pitch"] as? NSNumber)?.doubleValue ?? 1
             speech.stop()
             voice.stop()
-            kokoro.speak(sentences: sentences, voice: voiceName, speed: speed, pitch: pitch,
-                         onPiece: { [weak self] wav, last in self?.voice.addPiece(wav, id: uid, last: last) },
+            kokoro.speak(items: items, voice: voiceName, speed: speed, pitch: pitch,
+                         onPiece: { [weak self] data in self?.voice.addPiece(data, id: uid, last: false) },
+                         onEnd: { [weak self] in self?.voice.endPieces(id: uid) },
                          onFail: { [weak self] message in self?.emit("voiceDone", ["id": uid, "finished": false, "failed": true, "error": message]) })
             reply(id, true)
 

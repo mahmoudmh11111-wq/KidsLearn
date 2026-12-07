@@ -63,6 +63,8 @@ targets:
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
         NSPhotoLibraryUsageDescription: Choose lesson videos from your Photos.
+        NSMicrophoneUsageDescription: Lets your child talk to Ollie the owl. Speech is understood on this iPad and never sent anywhere.
+        NSSpeechRecognitionUsageDescription: Ollie understands what your child says on this iPad only (offline); nothing is sent or stored.
         CFBundleDocumentTypes:
           - CFBundleTypeName: Lesson video
             CFBundleTypeRole: Viewer

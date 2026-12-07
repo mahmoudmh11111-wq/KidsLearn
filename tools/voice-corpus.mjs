@@ -5,20 +5,27 @@ import fs from 'fs';
 import path from 'path';
 import { speakable } from '../Web/js/util.js';
 import { LINES } from '../Web/js/ollieLines.js';
-import { voiceKey } from '../Web/js/voiceKey.js';
+import { voiceKey, voiceSentences, voiceClauses } from '../Web/js/voiceKey.js';
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const emma = new Map();
 const ollie = new Map();
+// Clips are one sentence each (the app plays a longer text as its sentences in a row). In a template
+// like "Owl-standing, {name}!" the fixed parts (between commas) are recorded; the name is made live.
+const addPiece = (map, t) => { if (t && t.length <= 300 && /[a-z]/i.test(t)) map.set(voiceKey(t), t); };
 const add = (map, raw) => {
   const t = speakable(String(raw || ''));
-  if (!t || t.includes('{') || t.length > 400 || !/[a-z]/i.test(t)) return;
-  map.set(voiceKey(t), t);
+  if (!t) return;
+  for (const sentence of voiceSentences(t)) {
+    if (!sentence.includes('{')) { addPiece(map, sentence); continue; }
+    for (const clause of voiceClauses(sentence)) if (!clause.includes('{')) addPiece(map, clause);
+  }
 };
 const ollieClean = (s) => String(s).replace(/[^\p{L}\p{N}\s!?.,'-]/gu, '').trim();
 
 // 1. Ollie's lines (only those without {name} etc.).
-const walkLines = (o) => { if (typeof o === 'string') { if (!o.includes('{')) add(ollie, ollieClean(o)); } else if (o && typeof o === 'object') Object.values(o).forEach(walkLines); };
+// (Also in the reading voice, because some of these are said in it.)
+const walkLines = (o) => { if (typeof o === 'string') { add(ollie, ollieClean(o)); add(emma, o); } else if (o && typeof o === 'object') Object.values(o).forEach(walkLines); };
 walkLines(LINES);
 
 // 2. Fixed sentences in the app's code (praise, instructions…).
@@ -33,11 +40,15 @@ for (const f of jsFiles) {
   }
 }
 
-// 3. Lesson content: stories and key words.
+// 3. Lesson content that is read aloud: questions, answer choices, titles, aims, key words and
+//    meanings, stories and prompts. (Teacher notes, hints and transcripts are not read aloud.)
+const SPOKEN = new Set(['q', 't', 'a', 'b', 'title', 'm', 'story', 'w', 'prompt', 'items', 'd', 'outcome']);
 const walkJson = (o, k) => {
   if (Array.isArray(o)) o.forEach((v) => walkJson(v, k));
-  else if (o && typeof o === 'object') for (const [kk, v] of Object.entries(o)) walkJson(v, kk);
-  else if (typeof o === 'string' && (k === 'story' || k === 'w')) add(emma, o);
+  else if (o && typeof o === 'object') {
+    if (typeof o.w === 'string') add(emma, `Does ${o.w} mean:`); // the "what does it mean?" game (games/basic.js)
+    for (const [kk, v] of Object.entries(o)) walkJson(v, kk);
+  } else if (typeof o === 'string' && SPOKEN.has(k) && !o.startsWith('img/')) add(emma, o);
 };
 const cdir = path.join(root, 'Web/content');
 const walkC = (d) => { for (const f of fs.readdirSync(d)) { const p = path.join(d, f); if (fs.statSync(p).isDirectory()) walkC(p); else if (p.endsWith('.json') && !p.endsWith('catalog.json')) walkJson(JSON.parse(fs.readFileSync(p, 'utf8'))); } };

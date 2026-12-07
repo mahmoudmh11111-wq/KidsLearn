@@ -3,7 +3,7 @@
 // only if this cannot start.
 import { audio } from '../sfx.js';
 import { isNative, call, on } from '../bridge.js';
-import { voiceKey } from '../voiceKey.js';
+import { voiceKey, voiceSentences, voiceClauses } from '../voiceKey.js';
 
 const ROOT = new URL('../../', import.meta.url).href; // the app's Web folder
 export const VOICES = {
@@ -20,7 +20,6 @@ let engine = 'off';       // off | loading | ready | failed
 let engineReady = null;
 const jobs = new Map();   // live jobs: id → { onChunk, onDone }
 const clipCache = new Map();
-const liveCache = new Map();
 
 function remember(map, key, value, max) {
   map.delete(key); map.set(key, value);
@@ -88,96 +87,118 @@ export function stopNatural() {
   if (playing) { const p = playing; playing = null; p.stop(); }
 }
 
-const concat = (list) => {
-  const out = new Float32Array(list.reduce((n, p) => n + p.length, 0));
-  let o = 0;
-  for (const p of list) { out.set(p, o); o += p.length; }
-  return out;
-};
-
-/** 16-bit mono WAV, base64. A higher sample rate plays faster and higher (Ollie's pitch). */
-function wavBase64(pcm, sampleRate) {
-  const buf = new ArrayBuffer(44 + pcm.length * 2);
-  const d = new DataView(buf);
-  const str = (o, t) => { for (let i = 0; i < t.length; i++) d.setUint8(o + i, t.charCodeAt(i)); };
-  const sr = Math.round(sampleRate);
-  str(0, 'RIFF'); d.setUint32(4, 36 + pcm.length * 2, true); str(8, 'WAVE'); str(12, 'fmt ');
-  d.setUint32(16, 16, true); d.setUint16(20, 1, true); d.setUint16(22, 1, true);
-  d.setUint32(24, sr, true); d.setUint32(28, sr * 2, true); d.setUint16(32, 2, true); d.setUint16(34, 16, true);
-  str(36, 'data'); d.setUint32(40, pcm.length * 2, true);
-  for (let i = 0; i < pcm.length; i++) d.setInt16(44 + i * 2, Math.max(-1, Math.min(1, pcm[i])) * 0x7fff, true);
-  const bytes = new Uint8Array(buf);
-  let bin = '';
-  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
-  return btoa(bin);
+/**
+ * Works out how to say a text: each sentence as a recorded clip when there is one; a sentence with
+ * a changing part (a name) as recorded clauses plus the missing bit made live; anything else live.
+ * Returns steps: { clip: 'e/<key>' } or { live: 'text' } (neighbouring live bits joined).
+ */
+function planSpeech(text, v, p) {
+  const set = p[v.pack];
+  const has = (t) => !!set && set.has(voiceKey(t));
+  const steps = [];
+  const live = (t) => { const last = steps[steps.length - 1]; if (last && last.live) last.live += ' ' + t; else steps.push({ live: t }); };
+  const clip = (t) => steps.push({ clip: v.pack + '/' + voiceKey(t) });
+  if (has(text)) { clip(text); return steps; }
+  for (const sentence of voiceSentences(text)) {
+    if (has(sentence)) { clip(sentence); continue; }
+    const clauses = voiceClauses(sentence);
+    if (clauses.length > 1 && clauses.some(has)) clauses.forEach((c) => (has(c) ? clip(c) : live(c)));
+    else live(sentence);
+  }
+  return steps;
 }
 
 // --- Where the sound comes out -------------------------------------------------------------
-// In the iPad app, iOS's own audio player plays it (App/VoicePlayer.swift): sound made inside the
-// web view can stay silent on some iPads. In a computer browser (testing), Web Audio plays it.
+// In the iPad app, iOS plays it (App/VoicePlayer.swift) and makes the live parts natively
+// (App/KokoroEngine.swift): sound made inside the web view can stay silent on some iPads, and the
+// voice model is much faster there. In a computer browser (testing), Web Audio and the worker do it.
 const nativeWaiters = new Map();
 if (isNative) on('voiceDone', ({ id, finished, failed, error }) => {
   if (failed) diag.lastError = 'speak (app): ' + error;
   const w = nativeWaiters.get(id); if (w) w(failed ? null : !!finished);
 });
 
-function makeOutput() {
-  let resolveDone;
-  const done = new Promise((r) => { resolveDone = r; });
+function waiter() {
+  let resolve;
+  const done = new Promise((r) => { resolve = r; });
   let settled = false;
-  const settle = (v) => { if (!settled) { settled = true; resolveDone(v); } };
-  if (isNative) {
-    const uid = 'n' + Math.random().toString(36).slice(2);
-    nativeWaiters.set(uid, settle);
-    done.then(() => nativeWaiters.delete(uid));
-    return {
-      done, settle,
-      speak(sentences, v, speed) { call('kokoroSpeak', { uid, sentences, voice: v.voice, speed, pitch: v.playbackRate }).catch(() => settle(null)); },
-      clip(code, key) { call('voiceClip', { path: `voice/${code}/${key}.mp3`, uid }).catch(() => settle(null)); },
-      piece(pcm, rate, last) { call('voicePiece', { uid, wav: wavBase64(pcm, 24000 * rate), last }).catch(() => settle(null)); },
-      end() { call('voiceEnd', { uid }).catch(() => {}); },
-      stop() { call('voiceStop').catch(() => {}); settle(false); },
-    };
+  return { done, settle: (v) => { if (!settled) { settled = true; resolve(v); } }, get settled() { return settled; } };
+}
+
+/** iPad app: send the whole plan to the app; it plays clips and makes live parts in order. */
+async function speakNative(steps, v, speed, still) {
+  const w = waiter();
+  const uid = 'n' + Math.random().toString(36).slice(2);
+  nativeWaiters.set(uid, w.settle);
+  w.done.then(() => nativeWaiters.delete(uid));
+  const stop = () => { call('voiceStop').catch(() => {}); w.settle(false); };
+  if (steps.length === 1 && steps[0].clip) {
+    playing.stop = stop;
+    call('voiceClip', { path: `voice/${steps[0].clip}.mp3`, uid }).catch(() => w.settle(null));
+    return w.done;
   }
+  const items = [];
+  for (const st of steps) {
+    if (st.clip) { items.push({ clip: `voice/${st.clip}.mp3` }); continue; }
+    const { chunks, error } = await soundIds(st.live, v.lang);
+    if (!still()) return false;
+    if (!chunks || !chunks.length) { diag.lastError = 'speak: ' + (error || 'no sounds'); return null; }
+    items.push({ ids: chunks });
+  }
+  playing.stop = stop;
+  call('voiceSequence', { uid, items, voice: v.voice, speed, pitch: v.playbackRate }).catch(() => w.settle(null));
+  const safety = setTimeout(() => { diag.lastError = 'speak (app): no answer'; w.settle(null); }, 60000);
+  const r = await w.done;
+  clearTimeout(safety);
+  return r;
+}
+
+/** Computer browser (testing): Web Audio, with the worker making live parts. */
+async function speakWeb(steps, v, speed, still) {
   const a = audio();
+  const w = waiter();
   const sources = [];
-  let nextStart = 0, pending = 0, ended = false;
-  const check = () => { if (ended && pending === 0) settle(true); };
+  let nextStart = 0, pending = 0, queued = false;
+  const check = () => { if (queued && pending === 0) w.settle(true); };
+  playing.stop = () => { sources.forEach((x) => { try { x.stop(); } catch {} }); w.settle(false); };
   const play = (buffer, rate) => {
     const src = a.createBufferSource();
     src.buffer = buffer; src.playbackRate.value = rate; src.connect(a.destination);
     const at = Math.max(nextStart, a.currentTime + 0.02);
     src.start(at);
-    nextStart = at + buffer.duration / rate + 0.12;
+    nextStart = at + buffer.duration / rate + 0.08;
     sources.push(src); pending++;
-    let fired = false;
-    const over = () => { if (fired) return; fired = true; pending--; check(); };
-    src.onended = over;
-    setTimeout(over, (nextStart - a.currentTime) * 1000 + 1500); // in case the end is never reported
+    let over = false;
+    const end = () => { if (over) return; over = true; pending--; check(); };
+    src.onended = end;
+    setTimeout(end, (nextStart - a.currentTime) * 1000 + 1500); // in case the end is never reported
   };
-  return {
-    done, settle,
-    async clip(code, key) {
-      try {
-        const id = code + key;
-        let buf = clipCache.get(id);
+  (async () => {
+    for (const st of steps) {
+      if (w.settled) return;
+      if (st.clip) {
+        let buf = clipCache.get(st.clip);
         if (!buf) {
-          buf = await a.decodeAudioData(await fetch(`${ROOT}voice/${code}/${key}.mp3`).then((r) => r.arrayBuffer()));
-          remember(clipCache, id, buf, 60);
+          try { buf = await a.decodeAudioData(await fetch(`${ROOT}voice/${st.clip}.mp3`).then((r) => r.arrayBuffer())); } catch { w.settle(null); return; }
+          remember(clipCache, st.clip, buf, 60);
         }
-        if (settled) return;
-        play(buf, 1); ended = true;
-      } catch { settle(null); }
-    },
-    piece(pcm, rate, last) {
-      const buf = a.createBuffer(1, Math.max(1, pcm.length), 24000);
-      buf.getChannelData(0).set(pcm);
-      play(buf, rate);
-      if (last) ended = true;
-    },
-    end() { ended = true; check(); },
-    stop() { sources.forEach((x) => { try { x.stop(); } catch {} }); settle(false); },
-  };
+        if (!w.settled) play(buf, 1);
+      } else {
+        const got = await new Promise((resolve) => {
+          const id = 'v' + Math.random().toString(36).slice(2);
+          let n = 0;
+          jobs.set(id, {
+            onChunk(pcm) { if (w.settled) return; n++; const b = a.createBuffer(1, Math.max(1, pcm.length), 24000); b.getChannelData(0).set(pcm); play(b, v.playbackRate); },
+            onDone() { jobs.delete(id); resolve(n); },
+          });
+          worker.postMessage({ type: 'speak', id, text: st.live, voice: v.voice, speed, lang: v.lang });
+        });
+        if (!got && !w.settled) { w.settle(null); return; }
+      }
+    }
+    queued = true; check();
+  })();
+  return w.done;
 }
 
 /**
@@ -197,77 +218,22 @@ export async function sayNatural(text, { who = 'emma', rate } = {}) {
     }
   }
   const token = {};
-  let out = null;
-  let cancelLive = () => {};
-  playing = { token, stop: () => { cancelLive(); if (out) out.stop(); } };
+  playing = { token, stop: () => {} };
   const still = () => playing && playing.token === token;
   const release = (val) => { if (playing && playing.token === token) playing = null; return val; };
 
   const speed = rate ? Math.max(0.7, Math.min(1.2, (v.speed * rate) / 0.42)) : v.speed;
-  const liveKey = who + '|' + speed.toFixed(2) + '|' + text;
   const p = await pack;
   if (!still()) return false;
-  const key = voiceKey(text);
-
-  // 1. A recorded clip (already has Ollie's pitch).
-  if (p[v.pack] && p[v.pack].has(key)) {
-    diag.lastPath = 'recorded clip';
-    out = makeOutput();
-    out.clip(v.pack, key);
-    return release(await out.done);
-  }
-  // 2. Said live a moment ago.
-  if (liveCache.has(liveKey)) {
-    diag.lastPath = 'natural (repeat)';
-    out = makeOutput();
-    out.piece(liveCache.get(liveKey), v.playbackRate, true);
-    return release(await out.done);
-  }
-  // 3. Live: Kokoro on the iPad, played sentence by sentence as each is ready.
-  if (engine !== 'ready') { diag.lastPath = 'ipad (natural voice ' + engine + ')'; return release(null); }
-  diag.lastPath = 'natural (live)';
-  out = makeOutput();
-  if (isNative) {
-    // The app makes the speech natively and plays each sentence as soon as it is ready.
-    const t = performance.now();
-    const { chunks, error } = await soundIds(text, v.lang);
-    if (!still()) return false;
-    if (!chunks || !chunks.length) { diag.lastError = 'speak: ' + (error || 'no sounds'); return release(null); }
-    out.speak(chunks, v, speed);
-    const safety = setTimeout(() => { diag.lastError = 'speak (app): no answer'; out.settle(null); }, 30000 + text.length * 150);
-    const r = await out.done;
-    clearTimeout(safety);
-    if (r) diag.lastSynth = `${((performance.now() - t) / 1000).toFixed(1)} s to say it (made in the app)`;
-    return release(r);
-  }
-  const id = 'v' + Math.random().toString(36).slice(2);
-  const all = [];
-  cancelLive = () => { worker.postMessage({ type: 'cancel', id }); jobs.delete(id); };
-  jobs.set(id, {
-    onChunk(pcm) { if (!still()) return; all.push(pcm); out.piece(pcm, v.playbackRate, false); },
-    onDone() {
-      jobs.delete(id);
-      if (!all.length) { out.settle(null); return; }
-      if (still()) remember(liveCache, liveKey, concat(all), 30);
-      out.end();
-    },
-  });
-  setTimeout(() => { if (!all.length && still()) { cancelLive(); diag.lastError = 'speak: too slow'; out.settle(null); } }, 15000);
-  worker.postMessage({ type: 'speak', id, text, voice: v.voice, speed, lang: v.lang });
-  return release(await out.done);
+  const steps = planSpeech(text, v, p);
+  const liveBits = steps.filter((st) => st.live).length;
+  if (liveBits && engine !== 'ready') { diag.lastPath = 'ipad (natural voice ' + engine + ')'; return release(null); }
+  diag.lastPath = liveBits ? (steps.length > liveBits ? 'recorded + live' : 'natural (live)') : 'recorded clip';
+  const t = performance.now();
+  const r = await (isNative ? speakNative : speakWeb)(steps, v, speed, still);
+  if (r && liveBits) diag.lastSynth = `${((performance.now() - t) / 1000).toFixed(1)} s to say it`;
+  return release(r);
 }
 
-/** Gets a sentence ready in the background so it plays instantly later (e.g. the next story line). */
-export function prepareNatural(text, { who = 'emma' } = {}) {
-  if (engine !== 'ready' || isNative) return;
-  const v = VOICES[who];
-  const liveKey = who + '|' + v.speed.toFixed(2) + '|' + text;
-  if (liveCache.has(liveKey)) return;
-  pack && pack.then((p) => {
-    if (p[v.pack] && p[v.pack].has(voiceKey(text))) return;
-    const id = 'p' + Math.random().toString(36).slice(2);
-    const all = [];
-    jobs.set(id, { onChunk: (pcm) => all.push(pcm), onDone: () => { jobs.delete(id); if (all.length) remember(liveCache, liveKey, concat(all), 30); } });
-    worker.postMessage({ type: 'speak', id, text, voice: v.voice, speed: v.speed, lang: v.lang });
-  });
-}
+/** Kept for older callers; recorded clips and the native engine make this unnecessary. */
+export function prepareNatural() {}

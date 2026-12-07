@@ -136,10 +136,15 @@ export function viewHome(stageId) {
   });
   const g = ageGroup(p.age);
   const reviewCard = due.length ? h('button', { class: 'continue-card review-card', onclick: () => startDailyReview(due, p) }, h('span', { class: 'ce' }, '🦉'), h('div', { class: 'ct' }, h('b', null, 'Ollie’s Memory Garden'), h('span', null, `${due.length} little things to practise · just a few minutes`)), h('span', { class: 'btn btn-yellow btn-small' }, '▶ Play')) : null;
+  const talkCard = store.settings().talk !== false
+    ? h('button', { class: 'continue-card talk-card', onclick: () => { sfx.tap(); go('#/talk'); } },
+      h('span', { class: 'ce' }, '🎤'), h('div', { class: 'ct' }, h('b', null, 'Talk to Ollie'), h('span', null, 'Say hello, ask for a joke, or make him dance!')),
+      h('span', { class: 'btn btn-blue btn-small' }, '▶'))
+    : null;
   const el = screen({
     title: h('span', null, `Hi ${p.name}! `, h('span', { style: { fontSize: '.7em', color: 'var(--ink-soft)' } }, `${g.icon} ${g.level}`)),
     right: topRight(),
-    body: h('div', { class: 'wrap' }, tabs, reviewCard, cont, h('div', { class: 'subject-grid' }, tiles),
+    body: h('div', { class: 'wrap' }, tabs, reviewCard, cont, talkCard, h('div', { class: 'subject-grid' }, tiles),
       h('div', { class: 'parent-note' }, h('button', { class: 'btn btn-white btn-small', onclick: () => parentGate(() => go('#/parent')) }, '🔒 Parent Zone'))),
   });
   // Ollie greets the child once per visit; tap him any time for jokes and owl facts.

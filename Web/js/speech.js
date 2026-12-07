@@ -19,6 +19,7 @@ export const lastSpokeAt = () => spokeAt;
 /** Speaks text; resolves when finished (true) or interrupted (false). */
 export function speak(text, opts = {}) {
   const clean = speakable(text);
+  if (window.__speechLog) window.__speechLog.push(clean); // used by tools/tests to see what gets read aloud
   if (!clean) return Promise.resolve(true);
   const id = uid();
   spokeAt = performance.now();

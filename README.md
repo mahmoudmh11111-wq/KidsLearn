@@ -105,8 +105,10 @@ kept in the app's own folder, so they stay when you install a new version of the
 The app no longer relies on the iPad's built-in voice. It reads aloud with **Kokoro-82M** (Apache 2.0),
 a neural voice that runs fully on the iPad, offline:
 
-- **Recorded clips** (`Web/voice/`, made during the GitHub build by `tools/voice-pack.py`): praise, app
-  phrases, Ollie's lines, lesson stories and key words — these play instantly. Only new phrases are
+- **Recorded clips** (`Web/voice/`, made during the GitHub build by `tools/voice-pack.py` on 16 machines):
+  everything that is read aloud — questions, answer choices, titles, aims, key words and meanings,
+  stories, praise and Ollie's lines — one sentence per clip, so they play instantly. A sentence with a
+  name in it plays its recorded parts with only the name made live. Only new phrases are
   recorded on later builds (cached). The list comes from `tools/voice-corpus.mjs`.
 - **Live voice** (`Web/js/voice/`): any other sentence is spoken by Kokoro in a background worker
   (onnxruntime-web + phonemizer.js), sentence by sentence. Recently spoken sentences are kept, so a
@@ -117,6 +119,15 @@ a neural voice that runs fully on the iPad, offline:
   fingerprint; it is not stored in the repository.
 - Parent Zone → Settings → Reading voice can switch back to the iPad voice. If the natural voice
   cannot start, the app uses the iPad voice automatically.
+
+## Talk to Ollie
+
+Home → **Talk to Ollie**: the child taps the big microphone and talks. The iPad turns speech into text
+**on the device only** (`App/ListenService.swift`, Apple's on-device speech recognition — nothing is sent
+or saved), Ollie's scripted brain (`Web/js/ollieChat.js`) picks an answer (hello, how are you, jokes, owl
+facts, dancing, singing, animal sounds, counting, small sums, good night…), and Ollie says it in his own
+voice while acting it out. Picture buttons let shy or very young children join in without talking.
+Parent Zone → Settings can turn it off. Needs Dictation (English) enabled on the iPad for offline use.
 
 ## Ollie
 

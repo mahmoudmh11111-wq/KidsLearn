@@ -69,28 +69,41 @@ final class KokoroEngine {
         lock.lock(); generation += 1; lock.unlock()
     }
 
-    /// Makes each sentence in turn and passes it to `onPiece` (main thread) as WAV data.
-    /// `pitch` above 1 plays faster and higher (Ollie). Calls `onFail` if nothing could be made.
-    func speak(sentences: [[Int64]], voice: String, speed: Float, pitch: Double,
-               onPiece: @escaping (Data, Bool) -> Void, onFail: @escaping (String) -> Void) {
+    /// One part of what to say: a recorded clip, or sentences of sound ids to make live.
+    enum Item { case clip(URL), ids([[Int64]]) }
+
+    /// Plays the items in order: clips as they are, live parts made here. Each piece goes to
+    /// `onPiece` (main thread) as audio data; then `onEnd`. `pitch` above 1 plays live parts faster
+    /// and higher (Ollie; his clips are recorded that way). `onFail` if nothing could be made.
+    func speak(items: [Item], voice: String, speed: Float, pitch: Double,
+               onPiece: @escaping (Data) -> Void, onEnd: @escaping () -> Void, onFail: @escaping (String) -> Void) {
         lock.lock(); generation += 1; let mine = generation; lock.unlock()
         let current = { () -> Bool in self.lock.lock(); defer { self.lock.unlock() }; return self.generation == mine }
         work.async {
             var made = 0
             var lastError = "No speech made"
-            for (i, ids) in sentences.enumerated() {
+            let send = { (data: Data) in made += 1; DispatchQueue.main.async { if current() { onPiece(data) } } }
+            for item in items {
                 guard current() else { return }
-                do {
-                    let pcm = try self.synth(ids, voice: voice, speed: speed)
-                    let wav = Self.wav(pcm, sampleRate: Int(24000 * pitch))
-                    made += 1
-                    let last = i == sentences.count - 1
-                    DispatchQueue.main.async { if current() { onPiece(wav, last) } }
-                } catch {
-                    lastError = error.localizedDescription
+                switch item {
+                case .clip(let url):
+                    if let data = try? Data(contentsOf: url) { send(data) } else { lastError = "Missing clip" }
+                case .ids(let sentences):
+                    for ids in sentences {
+                        guard current() else { return }
+                        do {
+                            send(Self.wav(try self.synth(ids, voice: voice, speed: speed), sampleRate: Int(24000 * pitch)))
+                        } catch {
+                            lastError = error.localizedDescription
+                        }
+                    }
                 }
             }
-            if made == 0 { DispatchQueue.main.async { if current() { onFail(lastError) } } }
+            let ok = made > 0
+            DispatchQueue.main.async {
+                guard current() else { return }
+                if ok { onEnd() } else { onFail(lastError) }
+            }
         }
     }
 

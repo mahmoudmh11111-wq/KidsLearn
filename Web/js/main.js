@@ -10,6 +10,7 @@ import { viewLesson } from './views/lesson.js';
 import { viewExam } from './views/exam.js';
 import { viewParent } from './views/parent.js';
 import { studioScreen, viewDrawings } from './views/studio.js';
+import { viewTalk } from './views/talk.js';
 import { startEmoji } from './emoji.js';
 import './fun.js';
 import { warmUpVoice } from './speech.js';
@@ -28,6 +29,7 @@ const ROUTES = [
   [/^#\/stickers$/, () => kid.viewStickers(), true],
   [/^#\/studio$/, () => studioScreen(null), true],
   [/^#\/drawings$/, () => viewDrawings(), true],
+  [/^#\/talk$/, () => viewTalk(), true],
   [/^#\/parent(?:\/([\w-]+))?(?:\/(.*))?$/, (section, rest) => viewParent(section, rest)],
 ];
 

@@ -431,6 +431,8 @@ function settingsView() {
       h('div', null, h('button', { class: 'btn btn-yellow btn-small', onclick: () => speak('Hello! I will read the lessons to you.') }, '🔊 Test voice'))),
     h('div', { class: 'field' }, h('label', null, 'Accent'), seg('accent', [['en-GB', '🇬🇧 British (like Oak)'], ['en-US', '🇺🇸 American']])),
     h('div', { class: 'field' }, h('label', null, '🔔 Game sounds'), seg('sounds', [[true, 'On'], [false, 'Off']])),
+    h('div', { class: 'field' }, h('label', null, '🎤 Talk to Ollie (microphone)'), seg('talk', [[true, 'On'], [false, 'Off']]),
+      h('p', { class: 'small' }, 'Children can talk to Ollie. Speech is understood on this iPad only, and nothing is sent or saved.')),
     h('div', { class: 'field' }, h('label', null, '🔢 Lesson order'), seg('lessonOrder', [['free', 'Any lesson'], ['inOrder', 'One after another']])),
     h('div', { class: 'field' }, h('label', null, '🏆 Unit quiz opens'), seg('examUnlock', [['lessons', 'After all lessons'], ['always', 'Any time']])),
     h('h3', null, '🎬 Lesson videos'),

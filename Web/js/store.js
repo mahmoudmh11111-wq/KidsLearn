@@ -7,6 +7,7 @@ const DEFAULT_SETTINGS = {
   speechRate: 0.42,      // iPad voice speed (0.5 = normal adult speed)
   accent: 'en-GB',       // Oak lessons use British English
   sounds: true,
+  talk: true,           // 'Talk to Ollie' (microphone, understood on the iPad only)
   examUnlock: 'lessons', // 'lessons' = after every lesson in the unit is done, 'always'
   lessonOrder: 'free',   // 'free' or 'inOrder'
   showLessonText: true,  // lets older children read the lesson text

@@ -1,0 +1,23 @@
+import assert from 'node:assert/strict';
+import { reply, toNumber } from '../Web/js/ollieChat.js';
+
+const say = (t, o) => reply(t, { name: 'Yusuf', ...o });
+assert.equal(toNumber('seven'), 7);
+assert.match(say('hello ollie').say, /how are you/i);
+assert.equal(say('hello ollie').expect, 'feeling');
+assert.match(say('I am happy', { memory: { expect: 'feeling' } }).say, /yay|hooray|wonderful/i);
+assert.equal(say('i feel sad', { memory: { expect: 'feeling' } }).act, 'hug');
+assert.match(say('what is two plus three').say, /2 plus 3 makes 5/);
+assert.match(say('five take away two').say, /5 take away 2 makes 3/);
+assert.match(say('count to four').say, /1, 2, 3, 4!/);
+assert.match(say('what does a cow say').say, /moo/);
+assert.equal(say('tell me a joke').act, 'giggle');
+assert.equal(say('can you dance').act, 'dance');
+assert.equal(say('good night ollie').act, 'sleep');
+assert.match(say("what's your name").say, /Ollie/);
+assert.match(say('my name is sara').say, /Sara/);
+assert.match(say('I am six', { memory: { expect: 'age' } }).say, /6/);
+assert.ok(say('').say.length > 5);
+assert.ok(say('blorp zing').say.length > 5);
+assert.ok(!/\{name\}/.test(say('you are my friend').say));
+console.log('ollie chat tests passed');
