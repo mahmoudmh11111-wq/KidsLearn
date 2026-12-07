@@ -7,7 +7,8 @@ final class ListenService {
     /// Events for the page: listenLevel (loudness 0…1), listenPartial / listenResult (text so far / final).
     var onEvent: ((String, [String: Any]) -> Void)?
 
-    private let engine = AVAudioEngine()
+    private var engine: AVAudioEngine?   // made fresh each time, after the microphone is switched on
+    private var tapped = false
     private var recognizer: SFSpeechRecognizer?
     private var request: SFSpeechAudioBufferRecognitionRequest?
     private var task: SFSpeechRecognitionTask?
@@ -44,8 +45,9 @@ final class ListenService {
         stop()
         guard let recognizer = recognizer, recognizer.isAvailable else { throw NSError(domain: "Listen", code: 1, userInfo: [NSLocalizedDescriptionKey: "not-available"]) }
         let session = AVAudioSession.sharedInstance()
-        try session.setCategory(.playAndRecord, mode: .measurement, options: [.defaultToSpeaker, .duckOthers, .allowBluetooth])
+        try session.setCategory(.playAndRecord, mode: .measurement, options: [.defaultToSpeaker, .duckOthers])
         try session.setActive(true)
+        guard session.isInputAvailable else { restorePlayback(); throw NSError(domain: "Listen", code: 2, userInfo: [NSLocalizedDescriptionKey: "no-mic"]) }
 
         let req = SFSpeechAudioBufferRecognitionRequest()
         req.shouldReportPartialResults = true
@@ -55,12 +57,19 @@ final class ListenService {
         currentID = id
         lastText = ""
 
+        // A new engine now that the session records, so the microphone format is the real one.
+        // (A format with no channels makes iOS stop the app, so check it first.)
+        let engine = AVAudioEngine()
         let input = engine.inputNode
         let format = input.outputFormat(forBus: 0)
-        input.removeTap(onBus: 0)
-        input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, _ in
+        guard format.sampleRate > 0, format.channelCount > 0 else {
+            stop()
+            throw NSError(domain: "Listen", code: 3, userInfo: [NSLocalizedDescriptionKey: "no-mic"])
+        }
+        self.engine = engine
+        input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self, weak req] buffer, _ in
+            req?.append(buffer)
             guard let self = self else { return }
-            self.request?.append(buffer)
             // Loudness, so Ollie can show he hears the child.
             if let data = buffer.floatChannelData?[0], buffer.frameLength > 0 {
                 var sum: Float = 0
@@ -74,8 +83,14 @@ final class ListenService {
                 }
             }
         }
+        tapped = true
         engine.prepare()
-        try engine.start()
+        do {
+            try engine.start()
+        } catch {
+            stop()
+            throw error
+        }
 
         task = recognizer.recognitionTask(with: req) { [weak self] result, error in
             DispatchQueue.main.async {
@@ -111,17 +126,24 @@ final class ListenService {
     func stop() {
         silenceTimer?.invalidate(); silenceTimer = nil
         maxTimer?.invalidate(); maxTimer = nil
-        if engine.isRunning { engine.stop() }
-        engine.inputNode.removeTap(onBus: 0)
+        if let engine = engine {
+            if engine.isRunning { engine.stop() }
+            if tapped { engine.inputNode.removeTap(onBus: 0) }
+        }
+        engine = nil
+        tapped = false
         request?.endAudio()
         task?.cancel()
         task = nil
         request = nil
         let wasListening = currentID != nil
         currentID = nil
-        if wasListening {
-            try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio, options: [.duckOthers])
-            try? AVAudioSession.sharedInstance().setActive(true)
-        }
+        if wasListening { restorePlayback() }
+    }
+
+    /// Gives the speaker back to the voice and sounds (the app's normal audio setting).
+    private func restorePlayback() {
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio, options: [.duckOthers])
+        try? AVAudioSession.sharedInstance().setActive(true)
     }
 }

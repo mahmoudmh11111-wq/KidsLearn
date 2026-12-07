@@ -26,12 +26,14 @@ const PROBLEMS = {
   'mic-permission': 'I can\'t hear you yet! Ask a grown-up to let me listen.',
   'not-offline': 'My ears need a little update. Ask a grown-up to help.',
   'not-available': 'My ears are sleepy right now. Try again soon!',
+  'no-mic': 'Hmm, I can\'t find the microphone! Try again in a moment.',
 };
 const GROWN_UP = {
   'speech-permission': 'Grown-ups: open Settings → Kids Learn and turn on Microphone and Speech Recognition.',
   'mic-permission': 'Grown-ups: open Settings → Kids Learn and turn on Microphone and Speech Recognition.',
   'not-offline': 'Grown-ups: Ollie only listens offline. Open Settings → General → Keyboard, turn on Dictation and add English, then try again on Wi-Fi so the iPad can download it.',
   'not-available': 'Grown-ups: speech recognition is busy or unavailable. Try again in a moment.',
+  'no-mic': 'Grown-ups: the microphone is not available right now (another app may be using it, or a headset is unplugged). Try again.',
 };
 
 const CHIPS = [
@@ -140,8 +142,12 @@ export function viewTalk() {
       await call('listenStart', { uid, hints: HINTS });
     } catch (e) {
       uid = null;
-      owlBubble.textContent = PROBLEMS['not-available'];
-      ollieSpeak(PROBLEMS['not-available']);
+      const why = String(e && e.message || e);
+      const line = PROBLEMS[why] || PROBLEMS['not-available'];
+      owlBubble.textContent = line;
+      note.textContent = GROWN_UP[why] || GROWN_UP['not-available'];
+      note.classList.remove('hidden');
+      ollieSpeak(line);
       return;
     }
     setState('listening');
