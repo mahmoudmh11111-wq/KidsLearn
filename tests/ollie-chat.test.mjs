@@ -44,7 +44,7 @@ assert.ok(r.listen && r.read.length >= 1);
 let stars = 0;
 for (let i = 0; i < 5; i++) {
   assert.ok(b.inGame, 'still in quiz');
-  const q = data.quiz.find((x) => x.q === r.read[0]);
+  const q = data.quiz.find((x) => x.q === r.read[0] && JSON.stringify(x.o || []) === JSON.stringify(r.choices));
   r = b.respond(q.o ? q.o[q.c] : q.a[0]);
   stars += r.stars;
 }

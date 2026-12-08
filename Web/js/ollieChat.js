@@ -52,25 +52,30 @@ const words = (t) => clean(t).split(' ').filter((w) => w && !STOP.has(w));
 /** Does what the child said contain this phrase (roughly)? */
 export function saidRoughly(heard, phrase, need = 0.75) {
   const hw = clean(heard).split(' ');
-  const pw = words(phrase);
+  const pw = words(phrase).length ? words(phrase) : clean(phrase).split(' ').filter(Boolean);
   if (!pw.length) return false;
   const hit = pw.filter((p) => hw.some((h) => likeness(h, p) >= need)).length;
   return hit / pw.length >= 0.6;
 }
 const ORDINALS = [['first', 'number one', '1st'], ['second', 'number two', '2nd'], ['third', 'number three', '3rd'], ['fourth', 'number four', '4th']];
 const ORDINAL_ALONE = ['one', 'two', 'three', 'four']; // "two!" on its own, or "a" / "b" / "c"
-/** Which option did the child choose? Index, or -1. */
+/** Which option did the child choose? Index, or -1. Looks at the whole answer, not just shared words. */
 export function matchOption(heard, options) {
   const t = clean(heard);
-  let best = -1, bestScore = 0;
+  const hw = t.split(' ').filter(Boolean);
+  const exact = options.findIndex((o) => clean(o) === t);
+  if (exact >= 0) return exact;
+  let best = -1, bestScore = 0, second = 0;
   options.forEach((o, i) => {
-    const ow = words(o);
+    const full = clean(o).split(' ').filter(Boolean);
+    const ow = words(o).length ? words(o) : full;
     if (!ow.length) return;
-    const hw = t.split(' ');
-    const score = ow.filter((w) => hw.some((h) => likeness(h, w) >= 0.75)).length / ow.length;
-    if (score > bestScore) { bestScore = score; best = i; }
+    const found = ow.filter((w) => hw.some((h) => likeness(h, w) >= 0.75)).length / ow.length;
+    const extra = hw.length ? hw.filter((h) => full.some((w) => likeness(h, w) >= 0.75)).length / hw.length : 0;
+    const score = found * 0.6 + extra * 0.25 + likeness(t, full.join(' ')) * 0.15;
+    if (score > bestScore) { second = bestScore; bestScore = score; best = i; } else if (score > second) second = score;
   });
-  if (bestScore >= 0.5) return best;
+  if (bestScore >= 0.5 && bestScore - second > 0.02) return best;
   if (has(t, 'last', 'the last one')) return options.length - 1;
   for (let i = 0; i < Math.min(options.length, ORDINALS.length); i++) {
     if (ORDINALS[i].some((w) => has(t, w)) || t === ORDINAL_ALONE[i] || t === 'the ' + ORDINAL_ALONE[i] || t === 'abcd'[i]) return i;
@@ -214,8 +219,10 @@ export function createBrain({ name = '', age = 6, data = { dict: {}, quiz: [], w
 
   // Answer within a game.
   function playGame(t, heard) {
-    if (wantsStop(t) && !(game.kind === 'opposite' && has(t, 'stop'))) { game = null; return R(L(G.stop), { act: 'flap' }); }
     const q = game.list[game.i];
+    // "Stop" ends the game, unless it is the answer itself (a key word like "full stop" or "end").
+    const answers = [q.w, q.b, ...(q.o || []), ...(q.a || [])].filter(Boolean);
+    if (wantsStop(t) && !answers.some((x) => saidRoughly(heard, x, 0.9))) { game = null; return R(L(G.stop), { act: 'flap' }); }
     if (game.kind === 'quiz') {
       let ok;
       if (q.o) {
