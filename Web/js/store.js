@@ -232,3 +232,24 @@ export function importState(text) {
   changed();
 }
 export function resetProgress(pid) { state.progress[pid] = emptyProgress(); changed(); }
+
+// ---- Talk to Ollie: what Ollie remembers about each child (favourites, pets…), kept on this iPad ----
+export function ollieMemory(pid = state.active) {
+  const p = prog(pid);
+  p.ollie = p.ollie || { facts: {} };
+  return p.ollie;
+}
+export function rememberForOllie(key, value, pid = state.active) {
+  const m = ollieMemory(pid);
+  if (value === null || value === undefined || value === '') delete m.facts[key];
+  else m.facts[key] = String(value).slice(0, 40);
+  changed();
+}
+export function forgetOllieMemory(pid = state.active) { ollieMemory(pid).facts = {}; changed(); }
+/** Stars won in Ollie's talking games. */
+export function addTalkStars(n = 1) { prog().stars = (prog().stars || 0) + n; changed(); }
+/** Lessons this child opened most recently (newest first), for Ollie's quiz and word games. */
+export function recentLessonKeys(limit = 12, pid = state.active) {
+  return Object.entries(prog(pid).lessons || {}).filter(([, r]) => r && r.ts)
+    .sort((a, b) => b[1].ts - a[1].ts).slice(0, limit).map(([k]) => k);
+}

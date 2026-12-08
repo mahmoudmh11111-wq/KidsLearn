@@ -433,6 +433,11 @@ function settingsView() {
     h('div', { class: 'field' }, h('label', null, '🔔 Game sounds'), seg('sounds', [[true, 'On'], [false, 'Off']])),
     h('div', { class: 'field' }, h('label', null, '🎤 Talk to Ollie (microphone)'), seg('talk', [[true, 'On'], [false, 'Off']]),
       h('p', { class: 'small' }, 'Children can talk to Ollie. Speech is understood on this iPad only, and nothing is sent or saved.')),
+    h('div', { class: 'field' }, h('label', null, '🧠 Ollie\'s smart brain (Apple Intelligence)'), seg('smartBrain', [[true, 'On'], [false, 'Off']]),
+      smartBrainStatus()),
+    h('div', { class: 'field' }, h('label', null, '🦉 What Ollie remembers'),
+      h('p', { class: 'small' }, 'Ollie remembers favourites your child tells him (like a favourite colour or a pet\'s name), only on this iPad.'),
+      h('button', { class: 'btn small', onclick: () => { store.forgetOllieMemory(); toast('Ollie forgot what he was told.'); } }, '🧽 Make Ollie forget')),
     h('div', { class: 'field' }, h('label', null, '🔢 Lesson order'), seg('lessonOrder', [['free', 'Any lesson'], ['inOrder', 'One after another']])),
     h('div', { class: 'field' }, h('label', null, '🏆 Unit quiz opens'), seg('examUnlock', [['lessons', 'After all lessons'], ['always', 'Any time']])),
     h('h3', null, '🎬 Lesson videos'),
@@ -537,4 +542,23 @@ function voiceTester() {
   } }, '🔊 Test the voice');
   show();
   return h('div', null, btn, out);
+}
+
+/** Shows whether Apple's on-device model is available for Ollie on this iPad. */
+function smartBrainStatus() {
+  const out = h('p', { class: 'small' }, 'Checking this iPad…');
+  const text = {
+    true: '✅ Available on this iPad. Ollie can answer almost any question, fully offline, using Apple\'s on-device model.',
+    device: 'This iPad does not support Apple Intelligence, so Ollie uses his built-in brain (games, stories and lots of answers).',
+    off: 'Turn on Apple Intelligence in the iPad\'s Settings to give Ollie his smart brain.',
+    downloading: 'Apple Intelligence is still downloading on this iPad. Try again later (on Wi-Fi).',
+    ios: 'Needs iPadOS 26 or later with Apple Intelligence. Ollie uses his built-in brain for now.',
+    build: 'Not included in this build.',
+    other: 'Not available right now. Ollie uses his built-in brain.',
+  };
+  import('../bridge.js').then(({ call, isNative }) => {
+    if (!isNative) { out.textContent = 'Works in the iPad app on iPads with Apple Intelligence.'; return; }
+    call('brainStatus').then((st) => { out.textContent = st.available ? text.true : (text[st.reason] || text.other); }, () => { out.textContent = text.other; });
+  });
+  return out;
 }

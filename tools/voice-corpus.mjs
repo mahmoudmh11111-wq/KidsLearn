@@ -5,6 +5,8 @@ import fs from 'fs';
 import path from 'path';
 import { speakable } from '../Web/js/util.js';
 import { LINES } from '../Web/js/ollieLines.js';
+import * as KNOWLEDGE from '../Web/js/ollieKnowledge.js';
+import { allFixedLines } from '../Web/js/ollieChat.js';
 import { voiceKey, voiceSentences, voiceClauses } from '../Web/js/voiceKey.js';
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
@@ -27,6 +29,10 @@ const ollieClean = (s) => String(s).replace(/[^\p{L}\p{N}\s!?.,'-]/gu, '').trim(
 // (Also in the reading voice, because some of these are said in it.)
 const walkLines = (o) => { if (typeof o === 'string') { add(ollie, ollieClean(o)); add(emma, o); } else if (o && typeof o === 'object') Object.values(o).forEach(walkLines); };
 walkLines(LINES);
+// What Ollie knows (animals, stories, answers…) and the fixed sentences his games make — Ollie's voice only.
+const walkOllie = (o) => { if (typeof o === 'string') add(ollie, ollieClean(o)); else if (o && typeof o === 'object') Object.values(o).forEach(walkOllie); };
+walkOllie(Object.fromEntries(Object.entries(KNOWLEDGE).filter(([k]) => !['LETTERS', 'DAYS'].includes(k))));
+allFixedLines().forEach((l) => add(ollie, ollieClean(l)));
 
 // 2. Fixed sentences in the app's code (praise, instructions…).
 const jsFiles = [];

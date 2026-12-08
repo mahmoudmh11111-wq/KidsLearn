@@ -18,6 +18,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         l.onEvent = { [weak self] name, data in self?.emit(name, data) }
         return l
     }()
+    private let smart = SmartBrain()
     private lazy var kokoro = KokoroEngine(webRoot: Bundle.main.url(forResource: "Web", withExtension: nil) ?? Bundle.main.bundleURL.appendingPathComponent("Web"))
     private lazy var voice: VoicePlayer = {
         let root = Bundle.main.url(forResource: "Web", withExtension: nil) ?? Bundle.main.bundleURL.appendingPathComponent("Web")
@@ -363,6 +364,21 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
             Task { @MainActor in
                 if let problem = await self.oak.saveKey(key) { self.fail(id, problem) }
                 else { self.reply(id, true) }
+            }
+
+        // Ollie's smart brain: Apple's on-device model (see SmartBrain.swift).
+        case "brainStatus":
+            reply(id, smart.status())
+
+        case "brainStart":
+            smart.start(context: args["context"] as? String ?? "")
+            reply(id, true)
+
+        case "brainAsk":
+            let text = args["text"] as? String ?? ""
+            Task { @MainActor in
+                do { self.reply(id, try await self.smart.ask(text)) }
+                catch { self.fail(id, error.localizedDescription) }
             }
 
         case "oakForgetKey":

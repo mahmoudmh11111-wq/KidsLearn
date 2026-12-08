@@ -122,12 +122,24 @@ a neural voice that runs fully on the iPad, offline:
 
 ## Talk to Ollie
 
-Home → **Talk to Ollie**: the child taps the big microphone and talks. The iPad turns speech into text
-**on the device only** (`App/ListenService.swift`, Apple's on-device speech recognition — nothing is sent
-or saved), Ollie's scripted brain (`Web/js/ollieChat.js`) picks an answer (hello, how are you, jokes, owl
-facts, dancing, singing, animal sounds, counting, small sums, good night…), and Ollie says it in his own
-voice while acting it out. Picture buttons let shy or very young children join in without talking.
-Parent Zone → Settings can turn it off. Needs Dictation (English) enabled on the iPad for offline use.
+Home → **Talk to Ollie**: the child taps the big microphone (or a picture button) and talks. Speech
+becomes text **on the iPad only** (`App/ListenService.swift`, Apple's on-device recognition). Nothing is
+sent anywhere.
+
+- **Offline brain** (`Web/js/ollieChat.js`, knowledge in `Web/js/ollieKnowledge.js`): chat, feelings,
+  jokes, facts, animals (sounds, homes, food, babies), colours, shapes, opposites, rhymes, spelling,
+  counting, sums, the day, answers to common children's questions, and the **lesson dictionary**
+  ("what does *observe* mean?").
+- **Talking games**: quiz from the child's own recent lessons (spoken answers or big buttons), maths
+  (by age), guess the animal, rhymes, opposites, say the word (lesson key words), Ollie says, and
+  stories (the child picks the topic). Right answers earn stars. Ollie listens again by himself when
+  he has asked a question.
+- **Remembers** each child's favourites, pets and friends (on this iPad; Parent Zone can make him forget).
+- **Smart brain** (`App/SmartBrain.swift`): on iPads with Apple Intelligence (iPadOS 26+), questions the
+  offline brain doesn't know go to Apple's **on-device** model — still no internet or API. Fixed
+  child-safety rules live in the app code. Parent Zone shows whether it is available and can switch it off.
+- Data: `tools/talk-data.mjs` builds `Web/content/talk.json` (dictionary, quiz bank, key words).
+- Everything Ollie says from his lines and knowledge is pre-recorded in his voice.
 
 ## Ollie
 

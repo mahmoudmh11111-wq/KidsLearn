@@ -78,8 +78,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Show Xcode version
-        run: xcodebuild -version
+      # Xcode 26 (when installed) so Ollie's smart brain can use Apple's on-device model; else the default.
+      - name: Choose Xcode
+        run: |
+          x=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          if [ -n "$x" ]; then sudo xcode-select -s "$x/Contents/Developer"; fi
+          xcodebuild -version
+
+      - name: Build Talk to Ollie data (lesson dictionary + spoken quiz)
+        run: node tools/talk-data.mjs
 
       - name: Check web app + content
         run: python3 tools/check_content.py
